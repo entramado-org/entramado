@@ -1,0 +1,19 @@
+Licencia de los datos de El Entramado
+=====================================
+
+La selección y ordenación de los datos de `datos/` (qué piezas y documentos se
+recogen, con su fecha, medio y enlace) se publica bajo la licencia Creative
+Commons Reconocimiento 4.0 Internacional (CC BY 4.0):
+
+    https://creativecommons.org/licenses/by/4.0/legalcode.es
+
+Atribución requerida: «El Entramado — entramado.org», con enlace al sitio o a
+este repositorio.
+
+Qué NO cubre esta licencia
+--------------------------
+- El **código** del proyecto, que se licencia bajo GNU AGPL-3.0 (ver `LICENSE`).
+- Los **titulares**: son de los medios que los publican y se reproducen
+  literalmente, como cita, con enlace a la pieza original.
+- Los **documentos oficiales** enlazados: pertenecen a sus fuentes y se
+  reutilizan conforme a las condiciones de quien los publica.

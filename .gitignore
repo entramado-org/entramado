@@ -1,0 +1,52 @@
+# Secrets / env
+.env
+.env.*
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.python-version-local
+**/.cache/
+
+# Node / Next.js
+web/node_modules/
+web/.next/
+web/out/
+web/tsconfig.tsbuildinfo
+
+# Private engineering layer: kept out of the public repo.
+AGENTS.md
+/.claude/
+/.agents/
+/.codex/
+/specs
+/DEPLOY.md
+sm-vault/
+
+# Spec 077 (F4): estas carpetas ya no forman parte del repositorio; lo que quede en disco es local.
+/api/
+/pipeline/
+/neo4j/
+/infra/
+/data/
+/backups/
+
+# Cloudflare / Wrangler local state
+.wrangler/
+
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Playwright: config local y salidas; resultados de la suite e2e de la web
+/.playwright/
+.playwright-cli/
+web/test-results/
+web/playwright-report/
+
+# Cachés de herramientas
+.pytest_cache/
+.ruff_cache/

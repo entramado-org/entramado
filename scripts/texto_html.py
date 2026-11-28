@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Texto que el lector ve en cada página construida, un bloque por línea (spec 077).
+
+El escáner de PII lee ficheros línea a línea y el HTML reparte una frase entre etiquetas
+(`Calle <strong>Olivo</strong> 10`). `publicar.sh` escanea esta salida además de los ficheros, para que la
+regla se aplique al texto tal como se lee: las etiquetas en línea se unen sin separación y las de bloque
+(lista cerrada `BLOQUE`) abren un bloque nuevo, uno por línea, que el escáner lee por separado (`--by-line`). También salen los atributos que llegan al lector o a un buscador (content, alt, title…).
+
+    python3 scripts/texto_html.py web/out/index.html … > texto.txt
+"""
+import sys
+from html.parser import HTMLParser
+
+# Solo estas etiquetas separan texto para el lector; cualquier otra (strong, ins, una etiqueta propia…) va en línea.
+BLOQUE = {"address", "article", "aside", "base", "blockquote", "body", "br", "button", "caption", "col", "colgroup",
+          "dd", "details", "dialog", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1",
+          "h2", "h3", "h4", "h5", "h6", "head", "header", "hgroup", "hr", "html", "iframe", "img", "input", "legend",
+          "li", "link", "main", "menu", "meta", "nav", "noscript", "ol", "optgroup", "option", "p", "pre", "script",
+          "search", "section", "select", "style", "summary", "table", "tbody", "td", "template", "textarea", "tfoot",
+          "th", "thead", "title", "tr", "ul"}
+SIN_TEXTO = {"script", "style", "template"}
+ATRIBUTOS = {"content", "alt", "title", "aria-label", "placeholder", "value"}
+
+
+class Texto(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.lineas, self.actual, self.mudo, self.visibles, self.cabecera = [], [], 0, 0, 0
+
+    def corta(self):
+        linea = " ".join("".join(self.actual).split())
+        if linea:
+            self.lineas.append(linea)
+            # El título y lo demás de la cabecera se escanean, pero no son texto del cuerpo de la página.
+            self.visibles += not self.cabecera
+        self.actual = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in BLOQUE:
+            self.corta()
+        if tag in SIN_TEXTO:
+            self.mudo += 1
+        if tag == "head":
+            self.cabecera += 1
+        for nombre, valor in attrs:
+            if nombre in ATRIBUTOS and valor and " ".join(valor.split()):
+                self.lineas.append(" ".join(valor.split()))
+
+    def handle_endtag(self, tag):
+        if tag in BLOQUE:
+            self.corta()
+        if tag in SIN_TEXTO and self.mudo:
+            self.mudo -= 1
+        if tag == "head" and self.cabecera:
+            self.cabecera -= 1
+
+    def handle_data(self, data):
+        if not self.mudo:
+            self.actual.append(data)
+
+
+def lee(html: str) -> Texto:
+    parser = Texto()
+    parser.feed(html)
+    parser.close()
+    parser.corta()
+    return parser
+
+
+def texto(html: str) -> list[str]:
+    return lee(html).lineas
+
+
+def main(rutas):
+    vacias = []
+    for ruta in rutas:
+        with open(ruta, encoding="utf-8") as f:
+            pagina = lee(f.read())
+        # Un bloque por línea: `publicar.sh` escanea cada línea por separado, así el final de un bloque y el
+        # principio del siguiente no se leen juntos.
+        print("\n".join(pagina.lineas))
+        # Los metadatos de la cabecera no cuentan: tiene que haber texto en el cuerpo.
+        if not pagina.visibles:
+            vacias.append(ruta)
+    for ruta in vacias:
+        print(f"texto_html: {ruta} no tiene texto visible", file=sys.stderr)
+    # Sin páginas, o con una de la que no sale nada, el escáner no habría leído lo que se publica.
+    return 1 if vacias or not rutas else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

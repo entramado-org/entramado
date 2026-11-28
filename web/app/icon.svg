@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- El Entramado favicon: three headline lines on the site's dark navy -->
+  <rect width="64" height="64" rx="14" fill="#0a0e1a"/>
+  <rect x="14" y="18" width="36" height="5" rx="2.5" fill="#fbbf24"/>
+  <rect x="14" y="30" width="28" height="5" rx="2.5" fill="#94a3b8"/>
+  <rect x="14" y="42" width="32" height="5" rx="2.5" fill="#64748b"/>
+</svg>
