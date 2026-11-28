@@ -8,6 +8,7 @@ regla se aplique al texto tal como se lee: las etiquetas en línea se unen sin s
 
     python3 scripts/texto_html.py web/out/index.html … > texto.txt
 """
+import os
 import sys
 from html.parser import HTMLParser
 
@@ -72,16 +73,30 @@ def texto(html: str) -> list[str]:
 
 
 def main(rutas):
+    # --origenes RUTA: en la línea N de RUTA, la página de la que sale la línea N de la salida.
+    origenes = None
+    if rutas[:1] == ["--origenes"]:
+        # El mapa no puede ser una de las entradas: abrirlo para escribir la vaciaría.
+        if any(os.path.exists(rutas[1]) and os.path.exists(r) and os.path.samefile(rutas[1], r) for r in rutas[2:]):
+            print("--origenes no puede ser un fichero de entrada", file=sys.stderr)
+            return 1
+        origenes, rutas = open(rutas[1], "w", encoding="utf-8"), rutas[2:]
     vacias = []
     for ruta in rutas:
         with open(ruta, encoding="utf-8") as f:
             pagina = lee(f.read())
         # Un bloque por línea: `publicar.sh` escanea cada línea por separado, así el final de un bloque y el
         # principio del siguiente no se leen juntos.
-        print("\n".join(pagina.lineas))
+        if pagina.lineas:
+            print("\n".join(pagina.lineas))
+        if origenes:
+            for _ in pagina.lineas:
+                print(f"página {ruta}", file=origenes)
         # Los metadatos de la cabecera no cuentan: tiene que haber texto en el cuerpo.
         if not pagina.visibles:
             vacias.append(ruta)
+    if origenes:
+        origenes.close()
     for ruta in vacias:
         print(f"texto_html: {ruta} no tiene texto visible", file=sys.stderr)
     # Sin páginas, o con una de la que no sale nada, el escáner no habría leído lo que se publica.

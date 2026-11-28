@@ -17,10 +17,10 @@ export DATOS_DIR="$PWD/datos"
 unset E2E_BASE_URL
 
 # Los datos son ficheros regulares de este checkout: ningún enlace puede dar a cada lector un contenido distinto.
-for dato in datos datos/feed.yaml datos/documentos.yaml datos/medios.yaml; do
+for dato in datos datos/feed.yaml datos/documentos.yaml datos/medios.yaml datos/excepciones.yaml; do
   [ ! -L "$dato" ] || { echo "publicar: $dato es un enlace simbólico" >&2; exit 1; }
 done
-[ -d datos ] && [ -f datos/feed.yaml ] && [ -f datos/documentos.yaml ] && [ -f datos/medios.yaml ] \
+[ -d datos ] && [ -f datos/feed.yaml ] && [ -f datos/documentos.yaml ] && [ -f datos/medios.yaml ] && [ -f datos/excepciones.yaml ] \
   || { echo "publicar: faltan los ficheros de datos" >&2; exit 1; }
 "$PYTHON" scripts/validar_datos.py datos/feed.yaml datos/documentos.yaml
 # Ningún identificador personal en el árbol, titulares incluidos (solo biblioteca estándar).
@@ -30,8 +30,11 @@ done
 # línea y se escanea por separado: el final de un titular y el campo siguiente no forman un identificador.
 texto=$(mktemp -d)
 trap 'rm -rf "$texto"' EXIT
-"$PYTHON" scripts/texto_publicado.py datos/feed.yaml datos/documentos.yaml > "$texto/texto_publicado.txt"
-"$PYTHON" scripts/pii_tree_scan.py --strict --by-line "$texto/texto_publicado.txt"
+# Un titular literal que la regla confunde con un domicilio o una matrícula pasa solo si el dueño lo aprobó, uno a
+# uno, en datos/excepciones.yaml. El aviso dice el fichero y el campo, no la línea del volcado.
+excepciones="$PWD/datos/excepciones.yaml"
+"$PYTHON" scripts/texto_publicado.py --origenes "$texto/origen_publicado.txt" datos/feed.yaml datos/documentos.yaml > "$texto/texto_publicado.txt"
+"$PYTHON" scripts/pii_tree_scan.py --strict --by-line --whole-line --exceptions "$excepciones" --origins "$texto/origen_publicado.txt" "$texto/texto_publicado.txt"
 (cd scripts && "$PYTHON" -W error -m unittest discover tests)
 (
   # Se construye y se prueba sin credenciales y con la URL del sitio fija: nada del entorno llega al HTML.
@@ -45,10 +48,10 @@ trap 'rm -rf "$texto"' EXIT
   "$PYTHON" ../scripts/salida_cerrada.py public out
   # El texto de todo lo que se sube (páginas, cargas de navegación, código, cabeceras), también en modo estricto:
   # un domicilio escrito en una página no pasa por el volcado de los datos de arriba.
-  find out -type f ! -name '*.png' -print0 | xargs -0 "$PYTHON" ../scripts/pii_tree_scan.py --strict
+  find out -type f ! -name '*.png' -print0 | xargs -0 "$PYTHON" ../scripts/pii_tree_scan.py --strict --exceptions "$excepciones"
   # …y el texto de cada página tal como se lee: el HTML reparte una frase entre etiquetas.
-  "$PYTHON" ../scripts/texto_html.py $(find out -type f -name '*.html') > "$texto/texto_paginas.txt"
-  "$PYTHON" ../scripts/pii_tree_scan.py --strict --by-line "$texto/texto_paginas.txt"
+  "$PYTHON" ../scripts/texto_html.py --origenes "$texto/origen_paginas.txt" $(find out -type f -name '*.html') > "$texto/texto_paginas.txt"
+  "$PYTHON" ../scripts/pii_tree_scan.py --strict --by-line --whole-line --exceptions "$excepciones" --origins "$texto/origen_paginas.txt" "$texto/texto_paginas.txt"
   npx playwright test
 )
 if [ "${1:-}" = "--sin-desplegar" ]; then

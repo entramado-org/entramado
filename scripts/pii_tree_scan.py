@@ -6,9 +6,10 @@ must not carry a DNI/NIE, phone, WhatsApp id, IBAN, IMEI or cadastral reference 
 anywhere, fixtures included.
 
     python3 scripts/pii_tree_scan.py          # tracked tree; exit 1 on any high-severity hit
-    python3 scripts/pii_tree_scan.py --all    # also list addresses and plates (manual review)
+    python3 scripts/pii_tree_scan.py --all    # also list addresses and plates (manual review; --strict where nobody reviews)
     python3 scripts/pii_tree_scan.py FILE...  # only these files
     python3 scripts/pii_tree_scan.py --strict FILE...  # addresses and plates fail too
+    python3 scripts/pii_tree_scan.py --strict --exceptions datos/excepciones.yaml FILE...  # …save approved headlines
 
 High severity: DNI, NIE, IBAN, bank account (CCC), IMEI, phone / WhatsApp id, cadastral reference, personal e-mail
 address. Low: street addresses and plates (company seats, court addresses and synthetic examples are frequent there;
@@ -25,8 +26,8 @@ exists to catch a real identifier written in another format, not a number that h
 Shapes that are never identifiers are skipped (hex hashes, the scheme, host and path of a URL — never its
 query or fragment —, amounts with their currency, procurement file numbers, round prefixes) and the
 synthetic fixtures of the redaction tests are allowlisted BY VALUE, never by file.
-Every tracked file is read as text (UTF-8, UTF-16 with BOM, else Latin-1) except the binary formats listed
-by extension; a file that is not readable text fails the gate instead of being skipped. The report shows
+Every tracked file is read as text (UTF-8, UTF-16 with BOM, else Latin-1); a binary passes only if its path and
+sha256 are in APPROVED_BINARIES, and a file that is not readable text fails the gate instead of being skipped. The report shows
 the path, the line number and the label only, so a hit never copies an identifier into a CI log.
 """
 from __future__ import annotations
@@ -34,6 +35,8 @@ from __future__ import annotations
 import argparse
 import codecs
 import hashlib
+import html
+import json
 import os
 import re
 import subprocess
@@ -99,8 +102,7 @@ FALSE_POSITIVE = [
     re.compile(r"(?:[€$]|\b(?:eur|usd)\b)\s?\d{1,3}(?:[.\s]\d{3})+(?:,\d+)?"
                r"|\b\d{1,3}(?:[.\s]\d{3})+(?:,\d+)?\s?(?:de\s)?(?:[€$]|(?:euros?|eur|usd|d[oó]lares)\b)", re.I),
 ]
-# Binary formats, skipped by extension; any other tracked file must be readable text. The corpus PDFs are
-# scanned apart, on their extracted text.
+# Binary formats, never read as text: each needs its approval (APPROVED_BINARIES) or it fails.
 BINARY_EXT = {".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".woff", ".woff2", ".ttf", ".tgz", ".gz",
               ".zip", ".sqlite", ".pyc"}
 
@@ -151,6 +153,8 @@ class Hit:
     line: int
     label: str
     masked: str  # the line as the API would serve it (identifier replaced by its placeholder)
+    start: int = -1  # columns of the match in its line; `end` is past the line when the match runs on below
+    end: int = -1
 
     @property
     def high(self) -> bool:
@@ -221,16 +225,18 @@ def _masked(line: str, spans: list[tuple[int, int, str]]) -> str:
     return redact_text("".join(out)).strip()[:160]
 
 
-def scan_text(path: str, text: str) -> list[Hit]:
+def scan_text(path: str, text: str, every: bool = False) -> list[Hit]:
     """Apply the serve-time rules in order (as `redact_text` does) to the text as written and the high-severity
     ones to the normalised variants of each line; keep every match that is neither a known false-positive
-    shape nor a synthetic fixture (nor, when only a variant finds it, a wrong check character)."""
+    shape nor a synthetic fixture (nor, when only a variant finds it, a wrong check character). A value repeated
+    in a line counts once, unless `every`: then each match is a hit with its own columns."""
     lines = text.split("\n")
     starts = [0]
     for line in lines[:-1]:
         starts.append(starts[-1] + len(line) + 1)
     found: dict[int, list[tuple[int, int, _Rule, str, bool]]] = {}  # line -> (start, end, rule, raw, as written)
     tails: dict[int, list[tuple[int, int, str]]] = {}  # line -> (start, end, placeholder) of a match begun above
+    runs_on: set[tuple[int, int]] = set()  # (line, start) of a match that continues on the next line
     ordered = _matches(RULES, text)
     seen = {(start, end) for _, start, end, _ in ordered}
     apart = [m for m in _matches(_BEFORE_ADDRESSES + _MAIL_RULES, text)[:]
@@ -238,6 +244,8 @@ def scan_text(path: str, text: str) -> list[Hit]:
     for rule, start, end, raw in ordered + apart:
         i = bisect_right(starts, start) - 1
         found.setdefault(i, []).append((start - starts[i], min(end - starts[i], len(lines[i])), rule, raw, True))
+        if end - starts[i] > len(lines[i]):
+            runs_on.add((i, start - starts[i]))
         # A match that runs over a line break counts once, on its first line, but stays masked on the others:
         # the report of another hit there must not print the rest of it.
         j = i + 1
@@ -253,7 +261,7 @@ def scan_text(path: str, text: str) -> list[Hit]:
     hits = []
     for i, matches in sorted(found.items()):
         fp_spans = [m.span() for fp in FALSE_POSITIVE for m in fp.finditer(lines[i])]
-        labels: dict[tuple[str, str], str] = {}
+        labels: dict[tuple, tuple[str, int, int]] = {}
         spans = list(tails.get(i, []))
         for start, end, rule, raw, as_written in matches:
             value = _normalise(raw).upper()
@@ -261,11 +269,12 @@ def scan_text(path: str, text: str) -> list[Hit]:
                 continue
             # Masked in the report even when it does not count (repeated, or a wrong check character).
             spans.append((start, end, rule.placeholder))
-            if (rule.label, value) not in labels and (as_written or _check_ok(rule.label, value)):
-                labels[rule.label, value] = rule.label
+            key = (rule.label, value, start) if every else (rule.label, value)
+            if key not in labels and (as_written or _check_ok(rule.label, value)):
+                labels[key] = (rule.label, start, end + ((i, start) in runs_on))
         if labels:
             masked = _masked(lines[i], spans)
-            hits.extend(Hit(path, i + 1, label, masked) for label in labels.values())
+            hits.extend(Hit(path, i + 1, label, masked, start, end) for label, start, end in labels.values())
     return hits
 
 
@@ -346,9 +355,120 @@ def _sha256(path: str) -> str:
         return hashlib.sha256(f.read()).hexdigest()
 
 
-def scan_paths(paths: list[str], root: str = ROOT, closed: bool = False, by_line: bool = False) -> TreeScan:
+_ELEMENT = [(">", "<")]  # the whole text of an element
+# A whole JSON string VALUE, written once or inside another string: the quote follows a `:`, `,` or `[` and a
+# `,`, `}` or `]` follows the closing one. Quotes around a phrase inside a longer text do not look like that.
+_STRING = [(o + q, q + c) for q in ('"', '\\"') for o in ":,[" for c in ",}]"]
+
+
+def _forms(text: str) -> dict[str, list[tuple[str, str]]]:
+    """An approved headline as the built site may write it — as is or HTML-escaped in an element, and inside one
+    or two JSON strings (with the characters the hydration script of Next.js writes as \\uXXXX, before or after
+    the outer string) — each with what must stand right before and right after it for it to be the whole value."""
+    def next_js(s: str) -> str:
+        return s.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+
+    def inner(s: str) -> str:
+        return json.dumps(s, ensure_ascii=False)[1:-1]
+
+    # (React's Flight format writes a string that starts with `$` as `$$…`)
+    once = inner("$" + text if text.startswith("$") else text)
+    forms: dict[str, list[tuple[str, str]]] = {}
+    for form in (text, html.escape(text), html.escape(text, quote=False)):
+        forms.setdefault(form, []).extend(_ELEMENT)
+    for form in {once, inner(text)} | {f for o in (once, inner(text)) for f in (next_js(o), inner(o), inner(next_js(o)), next_js(inner(o)))}:
+        forms.setdefault(form, []).extend(_STRING)
+    return forms
+
+
+def _yaml(path: str):
+    """The YAML of `path`; a syntax error names the place only (PyYAML quotes the line, which may be a headline)."""
+    import yaml  # only the options that read data need it; the tree scan stays on the standard library
+
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return yaml.safe_load(handle)
+    except Exception as error:  # noqa: BLE001 - a scalar that fails to convert raises ValueError with its text
+        mark = getattr(error, "problem_mark", None)
+        where = f", línea {mark.line + 1}, columna {mark.column + 1}" if mark else ""
+        raise SystemExit(f"{_safe(path)}: YAML no válido{where}") from None
+
+
+def load_exceptions(path: str) -> list[str]:
+    """The headlines whose address/plate hits the owner approved one by one (`datos/excepciones.yaml`). Each must
+    still need its exception, and exactly that one: the labels it lists are the low-severity labels the headline
+    raises on its own, and it raises no high-severity one. Messages name the entry by position, never its text."""
+    data = _yaml(path)
+    if not isinstance(data, dict) or set(data) != {"excepciones"} or not isinstance(data["excepciones"], list):
+        raise SystemExit(f"{_safe(path)}: se espera un único bloque «excepciones:» con una lista")
+    titles = []
+    for n, row in enumerate(data["excepciones"]):
+        if not isinstance(row, dict) or set(row) != {"titulo", "etiquetas"} or not isinstance(row["titulo"], str) \
+                or "\n" in row["titulo"] or not isinstance(row["etiquetas"], list) \
+                or not all(isinstance(e, str) for e in row["etiquetas"]):
+            raise SystemExit(f"{_safe(path)}: excepciones[{n}] lleva «titulo» (una línea de texto) y «etiquetas» (lista)")
+        hits = scan_text("", row["titulo"])
+        raised = sorted({h.label for h in hits if not h.high})
+        if any(h.high for h in hits) or not raised or sorted(row["etiquetas"]) != raised:
+            raise SystemExit(f"{_safe(path)}: excepciones[{n}] no vale: el titular debe dar solo hallazgos de baja severidad "
+                             f"y «etiquetas» debe ser exactamente {raised}")
+        titles.append(row["titulo"])
+    return titles
+
+
+@dataclass
+class _Approved:
+    hits: set[tuple[str, int, int]]  # what the form raises when it stands alone: (label, start, end)
+    around: list[tuple[str, str]]  # what must stand right before and after it (unused when it is a whole line)
+
+
+def _approved(forms: dict[str, list[tuple[str, str]]]) -> dict[str, _Approved]:
+    return {form: _Approved({(h.label, h.start, h.end) for h in scan_text("", form, every=True) if not h.high}, around)
+            for form, around in forms.items()}
+
+
+def _with_exceptions(rel: str, text: str, approved: dict[str, _Approved], whole: bool = False) -> list[Hit]:
+    """Hits of `text` without the low-severity ones an approved headline raises by itself. A hit is dropped only
+    when it is one of those — same label, same columns inside the headline — and the headline is the whole line
+    (`whole`: a field of the data, a block of a page) or the whole text of an element or of a JSON string. A
+    second address beside it, a longer one (another street number, a floor, a string that goes on after an
+    escape), one that starts before it or runs on below, a different label and every high-severity hit still count.
+
+    Known limits. (1) The raw files are matched by what stands right around the headline, not by parsing them: page
+    code that quoted an approved headline inside a longer JSON text in a `<script>` (JSON-LD, a description) could
+    get the exception there, and the visible-text dump does not read scripts. The site has no such text; if one is
+    ever derived from headlines, it needs its own scan. Nothing in `datos/` can reach this. (2) A headline whose
+    hit comes from a rule that runs to the next full stop («reside en 12 apartamentos…») cannot be approved: in
+    the built file the match goes on into the markup, the columns differ and the hit stays. It fails closed."""
+    if not approved:
+        return scan_text(rel, text)
+    hits = scan_text(rel, text, every=True)
+    if all(h.high for h in hits):
+        return hits
+    lines = text.split("\n")
+    kept = []
+    for h in hits:
+        line = lines[h.line - 1]
+        if whole:
+            places = [(0, line)] if line in approved else []
+        else:
+            places = [(m.start(), form) for form, a in approved.items() for m in re.finditer(re.escape(form), line)
+                      if any(line[:m.start()].endswith(before) and line.startswith(after, m.end()) for before, after in a.around)]
+        if h.high or not any((h.label, h.start - at, h.end - at) in approved[form].hits for at, form in places):
+            kept.append(h)
+    return kept
+
+
+def scan_paths(paths: list[str], root: str = ROOT, closed: bool = False, by_line: bool = False,
+               exceptions: list[str] | None = None, whole: bool = False, titles: list[bool] | None = None) -> TreeScan:
     """`closed` is the whole-tree mode: a file is an approved binary or a known text format, or it fails."""
     result = TreeScan()
+    # A field of the data is the headline as written; the built site may escape it.
+    forms: dict[str, list[tuple[str, str]]] = {}
+    for title in exceptions or []:
+        for form, around in ({title: []} if whole else _forms(title)).items():
+            forms.setdefault(form, []).extend(around)
+    headlines = _approved(forms)
     for rel in paths:
         ext = os.path.splitext(rel)[1].lower()
         full = os.path.join(root, rel)
@@ -380,13 +500,25 @@ def scan_paths(paths: list[str], root: str = ROOT, closed: bool = False, by_line
                 result.unreadable.append((rel, how))
             else:
                 result.analysed[how] += 1
-                if by_line:
+                if by_line and titles is not None and len(text.splitlines()) != len(titles):
+                    # Counted on the very text that is scanned: an empty or cut dump does not pass.
+                    result.unreadable.append((rel, "no tiene una línea por cada entrada de su mapa de orígenes"))
+                elif by_line:
                     # Each line is a text of its own (a field, a block of a page): no rule joins two of them.
                     for n, line in enumerate(text.splitlines(), 1):
-                        result.hits.extend(Hit(h.path, n, h.label, h.masked) for h in scan_text(rel, line))
+                        # In a dump of the data, only the `titulo` of a feed item may be an approved headline.
+                        ok = headlines if titles is None or titles[n - 1] else {}
+                        result.hits.extend(Hit(h.path, n, h.label, h.masked) for h in _with_exceptions(rel, line, ok, whole))
                 else:
-                    result.hits.extend(scan_text(rel, text))
+                    result.hits.extend(_with_exceptions(rel, text, headlines, whole and by_line))
     return result
+
+
+_TITLE = re.compile(r"(?:.*/)?feed\.yaml: items › \d+ › titulo")
+# What the extractors write: `página <ruta>` or `<ruta>: colección › posición › campo`, with the collections and
+# fields of the data schema and nothing else.
+_ORIGIN = re.compile(r"página ([\w./+-]+)|([\w./+-]+): (?:items|documentos) › \d{1,5} › "
+                     r"(?:iso|titulo|medio|url|fecha|organismo|designacion)")
 
 
 def _counts(counter: Counter) -> str:
@@ -401,17 +533,50 @@ def main(argv: list[str] | None = None) -> int:
                     help="low-severity hits fail too: for the text the site shows, where nobody reviews them by hand")
     ap.add_argument("--by-line", action="store_true",
                     help="every line is scanned on its own: for dumps that put one field or one block per line")
+    ap.add_argument("--exceptions", metavar="YAML",
+                    help="headlines whose address/plate hits are approved (datos/excepciones.yaml)")
+    ap.add_argument("--origins", metavar="FILE",
+                    help="with --by-line and one file: line N of FILE says where line N of the dump comes from, "
+                         "and the report prints that instead of the dump's path and line")
+    ap.add_argument("--whole-line", action="store_true",
+                    help="with --by-line and --exceptions: an exception counts only when the line IS the headline "
+                         "(a field of the data), not when the headline is part of it")
     args = ap.parse_args(argv)
+    if args.whole_line and not (args.by_line and args.exceptions and args.origins):
+        ap.error("--whole-line needs --by-line, --exceptions and --origins")
+    if args.by_line and not args.paths:
+        ap.error("--by-line needs the dumps to scan")
+    origins = None
+    if args.origins:
+        if not args.by_line or len(args.paths) != 1:
+            ap.error("--origins needs --by-line and exactly one file")
+        if not os.path.isfile(args.paths[0]) or os.path.samefile(args.origins, args.paths[0]):
+            print("pii-tree-scan: --origins no puede ser el propio volcado")
+            return 1
+        with open(args.origins, encoding="utf-8") as handle:
+            origins = handle.read().splitlines()
+        # One place per line of the dump (counted when the dump is read), each of the shape the extractors write
+        # (a file, then keys and positions) and with a path the report may print. An empty map means the
+        # extractor read nothing.
+        shaped = [_ORIGIN.fullmatch(o) for o in origins]
+        if not origins or not all(m and _safe(m.group(1) or m.group(2)) == (m.group(1) or m.group(2)) for m in shaped):
+            print("pii-tree-scan: --origins no es el mapa de un volcado con al menos una línea")
+            return 1
+    exceptions = load_exceptions(args.exceptions) if args.exceptions else None
     # Files named on the command line are relative to where the caller stands, and every one must exist: a gate
     # that scans nothing must not pass.
     # (joined to the caller's directory as written: normalising `x/../f` would scan a file the caller cannot open)
     paths = [os.path.join(os.getcwd(), p) for p in args.paths] or tracked_files(ROOT)
-    # A tracked path that cannot be read (deleted, or a link whose target is gone) fails as well.
-    result = scan_paths(paths, closed=not args.paths, by_line=args.by_line)
+    result = scan_paths(paths, closed=not args.paths, by_line=args.by_line, exceptions=exceptions, whole=args.whole_line,
+                        titles=[bool(_TITLE.fullmatch(o) or o.startswith("página ")) for o in origins] if origins else None)
     # A tracked path that cannot be read (deleted, or a link whose target is gone) fails as well: whether a file
     # is there is decided once, when it is read.
     for path in result.missing:
         print(f"NO EXISTE  {_safe(path)}")
+    if args.by_line and sum(result.analysed.values()) != len(paths):
+        # A dump that was not read as text (a binary, even an approved one) was not checked at all.
+        print("pii-tree-scan: con --by-line cada volcado tiene que leerse como texto")
+        return 1
     high = [h for h in result.hits if h.high]
     low = [h for h in result.hits if not h.high]
     for path, why in result.unreadable:
@@ -420,11 +585,17 @@ def main(argv: list[str] | None = None) -> int:
     for path in result.binaries:
         print(f"BINARIO  {_safe(path)}: no es un formato de texto conocido ni un binario aprobado (APPROVED_BINARIES: ruta y sha256)")
     # Path, line and label only: the rest of the line may hold an identifier that no rule masks there.
+    def where(h: Hit) -> str:
+        return origins[h.line - 1] if origins else f"{_safe(h.path)}:{h.line}"
+
     for h in high:
-        print(f"ALTO  {_safe(h.path)}:{h.line}  [{h.label}]")
+        print(f"ALTO  {where(h)}  [{h.label}]")
     if args.all or args.strict:
         for h in low:
-            print(f"bajo  {_safe(h.path)}:{h.line}  [{h.label}]")
+            print(f"bajo  {where(h)}  [{h.label}]")
+    if args.strict and low:
+        print("pii-tree-scan: un domicilio o una matrícula no se publica. Si es un titular literal y el hallazgo es "
+              "falso, el dueño lo aprueba en datos/excepciones.yaml (titulo exacto + etiquetas)")
     print(f"pii-tree-scan: {len(paths)} ficheros: {sum(result.analysed.values())} analizados "
           f"({_counts(result.analysed)}), {sum(result.skipped.values())} saltados ({_counts(result.skipped)}), "
           f"{len(result.unreadable)} ilegibles; {len(high)} hallazgos de alta severidad, {len(low)} de baja "

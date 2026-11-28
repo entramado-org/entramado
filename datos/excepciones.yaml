@@ -1,0 +1,5 @@
+# Titulares literales en los que la regla de domicilios o de matrículas da un hallazgo falso («la calle Ferraz, 70»,
+# «Elecciones de 2023 PSC y…»). Cada entrada la aprueba el dueño, una a una: `titulo` es el titular exacto de un ítem
+# de feed.yaml y `etiquetas` lo que el escáner señala en él (domicilio, matrícula). Un hallazgo de alta severidad no
+# tiene excepción. Ver scripts/pii_tree_scan.py --exceptions.
+excepciones: []
