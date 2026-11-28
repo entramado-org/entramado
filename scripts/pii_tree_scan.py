@@ -355,9 +355,14 @@ def _sha256(path: str) -> str:
         return hashlib.sha256(f.read()).hexdigest()
 
 
-def _forms(text: str) -> set[str]:
-    """An approved headline as the built site may write it: as is, HTML-escaped, and inside one or two JSON strings
-    (with the characters the hydration script of Next.js writes as \\uXXXX, before or after the outer string)."""
+_ELEMENT = [(">", "<")]  # the whole text of an element
+_STRING = [('"', '"'), ('\\"', '\\"')]  # a whole JSON string, written once or inside another string
+
+
+def _forms(text: str) -> dict[str, list[tuple[str, str]]]:
+    """An approved headline as the built site may write it — as is or HTML-escaped in an element, and inside one
+    or two JSON strings (with the characters the hydration script of Next.js writes as \\uXXXX, before or after
+    the outer string) — each with what must stand right before and right after it for it to be the whole value."""
     def next_js(s: str) -> str:
         return s.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
 
@@ -365,8 +370,12 @@ def _forms(text: str) -> set[str]:
         return json.dumps(s, ensure_ascii=False)[1:-1]
 
     once = inner(text)
-    return {text, html.escape(text), html.escape(text, quote=False), once, next_js(once), inner(once),
-            inner(next_js(once)), next_js(inner(once))}
+    forms: dict[str, list[tuple[str, str]]] = {}
+    for form in (text, html.escape(text), html.escape(text, quote=False)):
+        forms.setdefault(form, []).extend(_ELEMENT)
+    for form in (once, next_js(once), inner(once), inner(next_js(once)), next_js(inner(once))):
+        forms.setdefault(form, []).extend(_STRING)
+    return forms
 
 
 def _yaml(path: str):
@@ -404,20 +413,23 @@ def load_exceptions(path: str) -> list[str]:
     return titles
 
 
-def _approved(forms: list[str]) -> dict[str, set[tuple[str, int, int]]]:
-    """What each written form of an approved headline raises when it stands alone: (label, start, end)."""
-    return {form: {(h.label, h.start, h.end) for h in scan_text("", form, every=True) if not h.high} for form in forms}
+@dataclass
+class _Approved:
+    hits: set[tuple[str, int, int]]  # what the form raises when it stands alone: (label, start, end)
+    around: list[tuple[str, str]]  # what must stand right before and after it (unused when it is a whole line)
 
 
-_OPENS, _CLOSES = ('>', '"'), ('<', '"', '\\')  # an element's text, a JSON string, a JSON string inside another
+def _approved(forms: dict[str, list[tuple[str, str]]]) -> dict[str, _Approved]:
+    return {form: _Approved({(h.label, h.start, h.end) for h in scan_text("", form, every=True) if not h.high}, around)
+            for form, around in forms.items()}
 
 
-def _with_exceptions(rel: str, text: str, approved: dict[str, set[tuple[str, int, int]]], whole: bool = False) -> list[Hit]:
+def _with_exceptions(rel: str, text: str, approved: dict[str, _Approved], whole: bool = False) -> list[Hit]:
     """Hits of `text` without the low-severity ones an approved headline raises by itself. A hit is dropped only
     when it is one of those — same label, same columns inside the headline — and the headline is the whole line
     (`whole`: a field of the data, a block of a page) or the whole text of an element or of a JSON string. A
-    second address beside it, a longer one (another street number, a floor), one that starts before it or runs on
-    below, a different label and every high-severity hit still count."""
+    second address beside it, a longer one (another street number, a floor, a string that goes on after an
+    escape), one that starts before it or runs on below, a different label and every high-severity hit still count."""
     if not approved:
         return scan_text(rel, text)
     hits = scan_text(rel, text, every=True)
@@ -430,9 +442,9 @@ def _with_exceptions(rel: str, text: str, approved: dict[str, set[tuple[str, int
         if whole:
             places = [(0, line)] if line in approved else []
         else:
-            places = [(m.start(), form) for form in approved for m in re.finditer(re.escape(form), line)
-                      if (m.start() == 0 or line[m.start() - 1] in _OPENS) and (m.end() == len(line) or line[m.end()] in _CLOSES)]
-        if h.high or not any((h.label, h.start - at, h.end - at) in approved[form] for at, form in places):
+            places = [(m.start(), form) for form, a in approved.items() for m in re.finditer(re.escape(form), line)
+                      if any(line[:m.start()].endswith(before) and line.startswith(after, m.end()) for before, after in a.around)]
+        if h.high or not any((h.label, h.start - at, h.end - at) in approved[form].hits for at, form in places):
             kept.append(h)
     return kept
 
@@ -442,7 +454,11 @@ def scan_paths(paths: list[str], root: str = ROOT, closed: bool = False, by_line
     """`closed` is the whole-tree mode: a file is an approved binary or a known text format, or it fails."""
     result = TreeScan()
     # A field of the data is the headline as written; the built site may escape it.
-    headlines = _approved(list(exceptions or []) if whole else sorted({f for title in exceptions or [] for f in _forms(title)}))
+    forms: dict[str, list[tuple[str, str]]] = {}
+    for title in exceptions or []:
+        for form, around in ({title: []} if whole else _forms(title)).items():
+            forms.setdefault(form, []).extend(around)
+    headlines = _approved(forms)
     for rel in paths:
         ext = os.path.splitext(rel)[1].lower()
         full = os.path.join(root, rel)
@@ -474,7 +490,10 @@ def scan_paths(paths: list[str], root: str = ROOT, closed: bool = False, by_line
                 result.unreadable.append((rel, how))
             else:
                 result.analysed[how] += 1
-                if by_line:
+                if by_line and titles is not None and len(text.splitlines()) != len(titles):
+                    # Counted on the very text that is scanned: an empty or cut dump does not pass.
+                    result.unreadable.append((rel, "no tiene una línea por cada entrada de su mapa de orígenes"))
+                elif by_line:
                     # Each line is a text of its own (a field, a block of a page): no rule joins two of them.
                     for n, line in enumerate(text.splitlines(), 1):
                         # In a dump of the data, only the `titulo` of a feed item may be an approved headline.
@@ -486,7 +505,7 @@ def scan_paths(paths: list[str], root: str = ROOT, closed: bool = False, by_line
 
 
 _TITLE = re.compile(r"(?:.*/)?feed\.yaml: items › \d+ › titulo")
-_ORIGIN = re.compile(r"(?:página )?[\w./+-]+(?:: \w+(?: › \w+)*)?")
+_ORIGIN = re.compile(r"(?:página )?([\w./+-]+)(?:: \w+(?: › \w+)*)?")
 
 
 def _counts(counter: Counter) -> str:
@@ -521,11 +540,11 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         with open(args.origins, encoding="utf-8") as handle:
             origins = handle.read().splitlines()
-        with open(args.paths[0], encoding="utf-8") as handle:
-            dumped = len(handle.read().splitlines())
-        # One place per line of the dump, each of the shape the extractors write (a file, then keys and positions)
-        # and free of identifiers: the report prints it. An empty dump means the extractor read nothing.
-        if not dumped or dumped != len(origins) or not all(_ORIGIN.fullmatch(o) and not scan_text("", o) for o in origins):
+        # One place per line of the dump (counted when the dump is read), each of the shape the extractors write
+        # (a file, then keys and positions) and with a path the report may print. An empty map means the
+        # extractor read nothing.
+        shaped = [_ORIGIN.fullmatch(o) for o in origins]
+        if not origins or not all(m and _safe(m.group(1)) == m.group(1) for m in shaped):
             print("pii-tree-scan: --origins no es el mapa de un volcado con al menos una línea")
             return 1
     exceptions = load_exceptions(args.exceptions) if args.exceptions else None

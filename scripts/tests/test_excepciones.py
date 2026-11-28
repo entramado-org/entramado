@@ -57,7 +57,7 @@ class Excepciones(unittest.TestCase):
 
     def test_un_titular_aprobado_pasa_como_lo_escriba_el_sitio(self):
         una = json.dumps(COMILLAS, ensure_ascii=False)[1:-1]
-        formas = [COMILLAS, f"<h3>{html.escape(COMILLAS)}</h3>", f'{{"titulo":"{una}"}}',
+        formas = [f"<h3>{html.escape(COMILLAS)}</h3>", f'{{"titulo":"{una}"}}',
                   'push([1,"' + json.dumps(una, ensure_ascii=False)[1:-1] + '"])']
         for forma in formas:
             with self.subTest(forma):
@@ -66,11 +66,13 @@ class Excepciones(unittest.TestCase):
 
     def test_la_excepcion_no_cubre_lo_que_hay_al_lado(self):
         aprobado = [{"titulo": MATRICULA, "etiquetas": ["matrícula"]}]
-        self.assertEqual(_run(self.tmp, MATRICULA + "\n", aprobado, "--by-line")[0], 0)
+        self.assertEqual(_run(self.tmp, MATRICULA + "\n", aprobado, "--by-line", "--whole-line")[0], 0)
+        # suelto en una línea que no es ni un campo ni el texto entero de un elemento o de una cadena
+        self.assertEqual(_run(self.tmp, MATRICULA + "\n", aprobado, "--by-line")[0], 1)
         for texto in (MATRICULA + " en la Calle Olivo 10, 2º B\n", MATRICULA + "\n" + DOMICILIO + "\n",
                       MATRICULA.replace("2023", "2024") + "\n"):
             with self.subTest(texto):
-                self.assertEqual(_run(self.tmp, texto, aprobado, "--by-line")[0], 1)
+                self.assertEqual(_run(self.tmp, texto, aprobado, "--by-line", "--whole-line")[0], 1)
 
     def test_otro_portal_un_piso_u_otro_campo_no_heredan_la_excepcion(self):
         aprobado = [{"titulo": DOMICILIO, "etiquetas": ["domicilio"]}]
@@ -134,6 +136,16 @@ class Excepciones(unittest.TestCase):
                     f.write(donde + "\n")
                 code = _run(self.tmp, DOMICILIO + "\n", aprobado, "--by-line", "--whole-line", "--origins", origen)[0]
                 self.assertEqual(code, esperado)
+
+    def test_una_cadena_que_sigue_tras_un_escape_no_es_el_titular(self):
+        aprobado = [{"titulo": DOMICILIO, "etiquetas": ["domicilio"]}]
+        una = '{"children":"' + DOMICILIO + '"}'
+        self.assertEqual(_run(self.tmp, una + "\n", aprobado)[0], 0)
+        self.assertEqual(_run(self.tmp, "push([1," + json.dumps(una, ensure_ascii=False) + "])\n", aprobado)[0], 0)
+        larga = '{"children":"' + DOMICILIO + '\\n2º B"}'
+        for texto in (larga, "push([1," + json.dumps(larga, ensure_ascii=False) + "])", '{"children":"' + DOMICILIO + '\\u0020bis"}'):
+            with self.subTest(texto):
+                self.assertEqual(_run(self.tmp, texto + "\n", aprobado)[0], 1)
 
     def test_una_aprobacion_de_matricula_no_silencia_un_domicilio(self):
         titular = "Ferraz, 70: las claves de 2023 PSC"
@@ -249,6 +261,26 @@ class Origenes(unittest.TestCase):
             vacio = os.path.join(tmp, "vacio.txt")
             open(vacio, "w").close()
             self.assertEqual(_run(tmp, "", None, "--by-line", "--origins", vacio)[0], 1)
+
+    def test_un_origen_con_un_identificador_en_la_ruta_se_rechaza(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            origen = os.path.join(tmp, "origen.txt")
+            telefono = "6" + "23456789"
+            with open(origen, "w", encoding="utf-8") as f:
+                f.write(f"página out/ficha_{telefono}.html\n")
+            code, salida = _run(tmp, MATRICULA + "\n", None, "--by-line", "--origins", origen)
+            self.assertEqual(code, 1)
+            self.assertNotIn(telefono, salida)
+
+    def test_un_volcado_con_solo_la_marca_utf8_no_pasa(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            origen, volcado = os.path.join(tmp, "origen.txt"), os.path.join(tmp, "volcado.txt")
+            with open(origen, "w", encoding="utf-8") as f:
+                f.write("datos/feed.yaml: items › 1 › titulo\n")
+            with open(volcado, "wb") as f:
+                f.write(b"\xef\xbb\xbf")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(scan.main(["--strict", "--by-line", "--origins", origen, volcado]), 1)
 
     def test_el_mapa_no_puede_ser_una_entrada_y_sin_campos_falla(self):
         with tempfile.TemporaryDirectory() as tmp:
