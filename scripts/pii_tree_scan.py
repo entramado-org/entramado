@@ -356,7 +356,9 @@ def _sha256(path: str) -> str:
 
 
 _ELEMENT = [(">", "<")]  # the whole text of an element
-_STRING = [('"', '"'), ('\\"', '\\"')]  # a whole JSON string, written once or inside another string
+# A whole JSON string VALUE, written once or inside another string: the quote follows a `:`, `,` or `[` and a
+# `,`, `}` or `]` follows the closing one. Quotes around a phrase inside a longer text do not look like that.
+_STRING = [(o + q, q + c) for q in ('"', '\\"') for o in ":,[" for c in ",}]"]
 
 
 def _forms(text: str) -> dict[str, list[tuple[str, str]]]:
@@ -505,7 +507,8 @@ def scan_paths(paths: list[str], root: str = ROOT, closed: bool = False, by_line
 
 
 _TITLE = re.compile(r"(?:.*/)?feed\.yaml: items › \d+ › titulo")
-_ORIGIN = re.compile(r"(?:página )?([\w./+-]+)(?:: \w+(?: › \w+)*)?")
+# What the extractors write: `página <ruta>` or `<ruta>: clave › posición › clave` (keys in lower case, short positions).
+_ORIGIN = re.compile(r"página ([\w./+-]+)|([\w./+-]+): [a-z_]+(?: › (?:\d{1,5}|[a-z_]+))*")
 
 
 def _counts(counter: Counter) -> str:
@@ -544,7 +547,7 @@ def main(argv: list[str] | None = None) -> int:
         # (a file, then keys and positions) and with a path the report may print. An empty map means the
         # extractor read nothing.
         shaped = [_ORIGIN.fullmatch(o) for o in origins]
-        if not origins or not all(m and _safe(m.group(1)) == m.group(1) for m in shaped):
+        if not origins or not all(m and _safe(m.group(1) or m.group(2)) == (m.group(1) or m.group(2)) for m in shaped):
             print("pii-tree-scan: --origins no es el mapa de un volcado con al menos una línea")
             return 1
     exceptions = load_exceptions(args.exceptions) if args.exceptions else None
@@ -558,6 +561,10 @@ def main(argv: list[str] | None = None) -> int:
     # is there is decided once, when it is read.
     for path in result.missing:
         print(f"NO EXISTE  {_safe(path)}")
+    if origins is not None and sum(result.analysed.values()) != 1:
+        # The dump was not read as text (a binary, even an approved one): nothing was checked against the map.
+        print("pii-tree-scan: con --origins el volcado tiene que leerse como texto")
+        return 1
     high = [h for h in result.hits if h.high]
     low = [h for h in result.hits if not h.high]
     for path, why in result.unreadable:

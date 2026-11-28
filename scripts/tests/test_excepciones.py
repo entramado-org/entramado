@@ -147,6 +147,13 @@ class Excepciones(unittest.TestCase):
             with self.subTest(texto):
                 self.assertEqual(_run(self.tmp, texto + "\n", aprobado)[0], 1)
 
+    def test_una_cita_entre_comillas_dentro_de_un_texto_no_es_el_titular(self):
+        aprobado = [{"titulo": DOMICILIO, "etiquetas": ["domicilio"]}]
+        cita = json.dumps({"description": f'Dijo "{DOMICILIO}" y añadió que vive allí'}, ensure_ascii=False, separators=(",", ":"))
+        for texto in (f'<script type="application/ld+json">{cita}</script>', "push([1," + json.dumps(cita, ensure_ascii=False) + "])"):
+            with self.subTest(texto):
+                self.assertEqual(_run(self.tmp, texto + "\n", aprobado)[0], 1)
+
     def test_una_aprobacion_de_matricula_no_silencia_un_domicilio(self):
         titular = "Ferraz, 70: las claves de 2023 PSC"
         aprobado = [{"titulo": titular, "etiquetas": ["matrícula"]}]
@@ -162,7 +169,7 @@ class Excepciones(unittest.TestCase):
         def next_js(s):
             return s.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
 
-        carga = json.dumps(json.dumps({"children": titular}, ensure_ascii=False), ensure_ascii=False)
+        carga = json.dumps(json.dumps({"children": titular}, ensure_ascii=False, separators=(",", ":")), ensure_ascii=False)
         forma = "<script>self.__next_f.push([1," + next_js(carga) + "])</script>"
         self.assertEqual(_run(self.tmp, forma + "\n", [])[0], 1)
         self.assertEqual(_run(self.tmp, forma + "\n", aprobado)[0], 0)
@@ -271,6 +278,25 @@ class Origenes(unittest.TestCase):
             code, salida = _run(tmp, MATRICULA + "\n", None, "--by-line", "--origins", origen)
             self.assertEqual(code, 1)
             self.assertNotIn(telefono, salida)
+
+    def test_un_origen_con_un_identificador_como_campo_se_rechaza(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            origen = os.path.join(tmp, "origen.txt")
+            telefono = "6" + "23456789"
+            with open(origen, "w", encoding="utf-8") as f:
+                f.write(f"datos/feed.yaml: items › 1 › {telefono}\n")
+            code, salida = _run(tmp, "llamó al " + telefono + "\n", None, "--by-line", "--origins", origen)
+            self.assertEqual(code, 1)
+            self.assertNotIn(telefono, salida)
+
+    def test_un_binario_aprobado_no_vale_como_volcado(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            origen = os.path.join(tmp, "origen.txt")
+            with open(origen, "w", encoding="utf-8") as f:
+                f.write("datos/feed.yaml: items › 1 › titulo\n")
+            imagen = os.path.join(scan.ROOT, "web", "app", "opengraph-image.png")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(scan.main(["--strict", "--by-line", "--origins", origen, imagen]), 1)
 
     def test_un_volcado_con_solo_la_marca_utf8_no_pasa(self):
         with tempfile.TemporaryDirectory() as tmp:
