@@ -507,8 +507,10 @@ def scan_paths(paths: list[str], root: str = ROOT, closed: bool = False, by_line
 
 
 _TITLE = re.compile(r"(?:.*/)?feed\.yaml: items › \d+ › titulo")
-# What the extractors write: `página <ruta>` or `<ruta>: clave › posición › clave` (keys in lower case, short positions).
-_ORIGIN = re.compile(r"página ([\w./+-]+)|([\w./+-]+): [a-z_]+(?: › (?:\d{1,5}|[a-z_]+))*")
+# What the extractors write: `página <ruta>` or `<ruta>: colección › posición › campo`, with the collections and
+# fields of the data schema and nothing else.
+_ORIGIN = re.compile(r"página ([\w./+-]+)|([\w./+-]+): (?:items|documentos) › \d{1,5} › "
+                     r"(?:iso|titulo|medio|url|fecha|organismo|designacion)")
 
 
 def _counts(counter: Counter) -> str:
@@ -532,8 +534,10 @@ def main(argv: list[str] | None = None) -> int:
                     help="with --by-line and --exceptions: an exception counts only when the line IS the headline "
                          "(a field of the data), not when the headline is part of it")
     args = ap.parse_args(argv)
-    if args.whole_line and not (args.by_line and args.exceptions):
-        ap.error("--whole-line needs --by-line and --exceptions")
+    if args.whole_line and not (args.by_line and args.exceptions and args.origins):
+        ap.error("--whole-line needs --by-line, --exceptions and --origins")
+    if args.by_line and not args.paths:
+        ap.error("--by-line needs the dumps to scan")
     origins = None
     if args.origins:
         if not args.by_line or len(args.paths) != 1:
@@ -561,9 +565,9 @@ def main(argv: list[str] | None = None) -> int:
     # is there is decided once, when it is read.
     for path in result.missing:
         print(f"NO EXISTE  {_safe(path)}")
-    if origins is not None and sum(result.analysed.values()) != 1:
-        # The dump was not read as text (a binary, even an approved one): nothing was checked against the map.
-        print("pii-tree-scan: con --origins el volcado tiene que leerse como texto")
+    if args.by_line and sum(result.analysed.values()) != len(paths):
+        # A dump that was not read as text (a binary, even an approved one) was not checked at all.
+        print("pii-tree-scan: con --by-line cada volcado tiene que leerse como texto")
         return 1
     high = [h for h in result.hits if h.high]
     low = [h for h in result.hits if not h.high]

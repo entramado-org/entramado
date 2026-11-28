@@ -27,6 +27,12 @@ def _run(tmp: str, texto: str, excepciones: list | None, *flags: str, nombre: st
     with open(ruta, "w", encoding="utf-8") as f:
         f.write(texto)
     args = ["--strict", *flags]
+    if "--whole-line" in flags and "--origins" not in flags:
+        # como en publicar.sh: cada línea del volcado es el titular de un ítem del feed
+        origen = os.path.join(tmp, "origen_auto.txt")
+        with open(origen, "w", encoding="utf-8") as f:
+            f.writelines(f"datos/feed.yaml: items › {n} › titulo\n" for n, _ in enumerate(texto.splitlines(), 1))
+        args += ["--origins", origen]
     if excepciones is not None:
         aprobadas = os.path.join(tmp, "excepciones.yaml")
         with open(aprobadas, "w", encoding="utf-8") as f:
@@ -284,10 +290,15 @@ class Origenes(unittest.TestCase):
             origen = os.path.join(tmp, "origen.txt")
             telefono = "6" + "23456789"
             with open(origen, "w", encoding="utf-8") as f:
-                f.write(f"datos/feed.yaml: items › 1 › {telefono}\n")
+                f.write(f"datos/feed.yaml: items › 1 › usuario{'gmail'}com\n")
             code, salida = _run(tmp, "llamó al " + telefono + "\n", None, "--by-line", "--origins", origen)
             self.assertEqual(code, 1)
-            self.assertNotIn(telefono, salida)
+            self.assertNotIn("usuario", salida)
+
+    def test_un_binario_aprobado_no_vale_como_volcado_con_o_sin_mapa(self):
+        imagen = os.path.join(scan.ROOT, "web", "app", "opengraph-image.png")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(scan.main(["--strict", "--by-line", imagen]), 1)
 
     def test_un_binario_aprobado_no_vale_como_volcado(self):
         with tempfile.TemporaryDirectory() as tmp:
