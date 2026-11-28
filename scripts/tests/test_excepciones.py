@@ -160,6 +160,27 @@ class Excepciones(unittest.TestCase):
             with self.subTest(texto):
                 self.assertEqual(_run(self.tmp, texto + "\n", aprobado)[0], 1)
 
+    def test_un_titular_que_empieza_por_dolar_como_lo_escribe_react(self):
+        titular = "$100 millones y la sede de la calle Ferraz, 70"
+        aprobado = [{"titulo": titular, "etiquetas": ["domicilio"]}]
+        for forma in ('{"children":"$' + titular + '"}', '{"children":"' + titular + '"}', f"<span>{titular}</span>"):
+            with self.subTest(forma):
+                self.assertEqual(_run(self.tmp, forma + "\n", [])[0], 1)
+                self.assertEqual(_run(self.tmp, forma + "\n", aprobado)[0], 0)
+
+    def test_una_clave_que_es_un_titular_no_llega_al_aviso(self):
+        carpeta = pathlib.Path(self.tmp)
+        (carpeta / "medios.yaml").write_text("medios:\n- www.example.org\n", encoding="utf-8")
+        (carpeta / "feed.yaml").write_text(
+            "items:\n- iso: '2026-01-02'\n  Titular de prueba en la calle Olmo, 5: resto\n  medio: E\n  url: https://www.example.org/pieza-uno\n  sobra: x\n",
+            encoding="utf-8")
+        errores = "\n".join(validar_datos.validar(str(carpeta / "feed.yaml")))
+        self.assertNotIn("Olmo", errores)
+        self.assertIn("campo no permitido «sobra»", errores)
+        (carpeta / "feed.yaml").write_text(yaml.safe_dump({"items": [{"iso": "2026-01-02", "titulo": ["a"], "medio": "E", "url": "https://www.example.org/pieza-uno"}]}), encoding="utf-8")
+        (carpeta / "excepciones.yaml").write_text(yaml.safe_dump({"excepciones": [{"titulo": ["a"], "etiquetas": ["domicilio"]}]}), encoding="utf-8")
+        self.assertTrue(validar_datos.validar(str(carpeta / "feed.yaml")))
+
     def test_una_aprobacion_de_matricula_no_silencia_un_domicilio(self):
         titular = "Ferraz, 70: las claves de 2023 PSC"
         aprobado = [{"titulo": titular, "etiquetas": ["matrícula"]}]

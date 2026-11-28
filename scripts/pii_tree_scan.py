@@ -371,11 +371,12 @@ def _forms(text: str) -> dict[str, list[tuple[str, str]]]:
     def inner(s: str) -> str:
         return json.dumps(s, ensure_ascii=False)[1:-1]
 
-    once = inner(text)
+    # (React's Flight format writes a string that starts with `$` as `$$…`)
+    once = inner("$" + text if text.startswith("$") else text)
     forms: dict[str, list[tuple[str, str]]] = {}
     for form in (text, html.escape(text), html.escape(text, quote=False)):
         forms.setdefault(form, []).extend(_ELEMENT)
-    for form in (once, next_js(once), inner(once), inner(next_js(once)), next_js(inner(once))):
+    for form in {once, inner(text)} | {f for o in (once, inner(text)) for f in (next_js(o), inner(o), inner(next_js(o)), next_js(inner(o)))}:
         forms.setdefault(form, []).extend(_STRING)
     return forms
 
@@ -431,7 +432,14 @@ def _with_exceptions(rel: str, text: str, approved: dict[str, _Approved], whole:
     when it is one of those — same label, same columns inside the headline — and the headline is the whole line
     (`whole`: a field of the data, a block of a page) or the whole text of an element or of a JSON string. A
     second address beside it, a longer one (another street number, a floor, a string that goes on after an
-    escape), one that starts before it or runs on below, a different label and every high-severity hit still count."""
+    escape), one that starts before it or runs on below, a different label and every high-severity hit still count.
+
+    Known limits. (1) The raw files are matched by what stands right around the headline, not by parsing them: page
+    code that quoted an approved headline inside a longer JSON text in a `<script>` (JSON-LD, a description) could
+    get the exception there, and the visible-text dump does not read scripts. The site has no such text; if one is
+    ever derived from headlines, it needs its own scan. Nothing in `datos/` can reach this. (2) A headline whose
+    hit comes from a rule that runs to the next full stop («reside en 12 apartamentos…») cannot be approved: in
+    the built file the match goes on into the markup, the columns differ and the hit stays. It fails closed."""
     if not approved:
         return scan_text(rel, text)
     hits = scan_text(rel, text, every=True)

@@ -118,8 +118,10 @@ def _check(row, allowed: set, where: str, errors: list) -> None:
     if not isinstance(row, dict):
         errors.append(f"{where}: no es un mapa")
         return
-    for extra in sorted(set(row) - allowed):
-        errors.append(f"{where}: campo no permitido «{extra}»")
+    for extra in sorted(set(row) - allowed, key=str):
+        # A key is free text (a headline left without its `titulo:`): only a plain field name is printed.
+        errors.append(f"{where}: campo no permitido «{extra}»" if isinstance(extra, str) and re.fullmatch(r"[a-z_]{1,20}", extra)
+                      else f"{where}: lleva una clave que no es un campo")
     for missing in sorted(allowed - set(row)):
         errors.append(f"{where}: falta «{missing}»")
     for field, value in row.items():
@@ -191,7 +193,7 @@ def validar(feed: str, documentos: str | None = None) -> list[str]:
     # Approved headlines (see pii_tree_scan --exceptions): each is the exact title of an item, listed once.
     aprobadas = pathlib.Path(feed).with_name("excepciones.yaml")
     if aprobadas.exists():
-        titulos = {item.get("titulo") for item in items if isinstance(item, dict)}
+        titulos = {item["titulo"] for item in items if isinstance(item, dict) and isinstance(item.get("titulo"), str)}
         vistos = set()
         for index, row in enumerate(_load(str(aprobadas), "excepciones")):
             where = f"excepciones[{index}]"
@@ -200,6 +202,9 @@ def validar(feed: str, documentos: str | None = None) -> list[str]:
                 continue
             if not isinstance(row["etiquetas"], list) or not row["etiquetas"] or set(row["etiquetas"]) - {"domicilio", "matrícula"}:
                 errors.append(f"{where}: «etiquetas» es una lista con «domicilio», «matrícula» o ambas")
+            if not isinstance(row["titulo"], str):
+                errors.append(f"{where}: «titulo» debe ser texto")
+                continue
             if row["titulo"] not in titulos:
                 errors.append(f"{where}: no es el titular exacto de ningún ítem del feed")
             if row["titulo"] in vistos:
