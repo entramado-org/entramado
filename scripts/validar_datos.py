@@ -186,6 +186,23 @@ def validar(feed: str, documentos: str | None = None) -> list[str]:
     dates = [item.get("iso") for item in items if isinstance(item, dict)]
     if dates != sorted(dates, reverse=True):
         errors.append("items: no están ordenados del más reciente al más antiguo")
+    # Approved headlines (see pii_tree_scan --exceptions): each is the exact title of an item, listed once.
+    aprobadas = pathlib.Path(feed).with_name("excepciones.yaml")
+    if aprobadas.exists():
+        titulos = {item.get("titulo") for item in items if isinstance(item, dict)}
+        vistos = set()
+        for index, row in enumerate(_load(str(aprobadas), "excepciones")):
+            where = f"excepciones[{index}]"
+            if not isinstance(row, dict) or set(row) != {"titulo", "etiquetas"}:
+                errors.append(f"{where}: lleva exactamente «titulo» y «etiquetas»")
+                continue
+            if not isinstance(row["etiquetas"], list) or not row["etiquetas"] or set(row["etiquetas"]) - {"domicilio", "matrícula"}:
+                errors.append(f"{where}: «etiquetas» es una lista con «domicilio», «matrícula» o ambas")
+            if row["titulo"] not in titulos:
+                errors.append(f"{where}: no es el titular exacto de ningún ítem del feed")
+            if row["titulo"] in vistos:
+                errors.append(f"{where}: titular repetido")
+            vistos.add(row["titulo"])
     if documentos:
         documents = _load(documentos, "documentos")
         for index, document in enumerate(documents):

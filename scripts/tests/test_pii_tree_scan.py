@@ -49,7 +49,7 @@ class HighSeverity(unittest.TestCase):
         text = f"alias: {DNI}\ntel: {PHONE}\njid: {JID}\niban: {IBAN}\nimei: {IMEI}\nfinca: {CADASTRAL}\n"
         self.assertEqual(_labels(text), ["DNI", "IBAN", "IMEI", "referencia catastral", "teléfono", "teléfono"])
 
-    def test_report_shows_the_masked_line_only(self):
+    def test_a_hit_keeps_the_line_masked(self):
         hits = scan.scan_text("f.yaml", f"alias: {DNI}\n")
         self.assertEqual(hits[0].line, 1)
         self.assertEqual(hits[0].masked, "alias: [DNI oculto]")
@@ -277,7 +277,7 @@ class Files(unittest.TestCase):
         self.assertEqual(result.analysed, Counter({"utf-8": 2, "utf-16": 1, "latin-1": 1}))
         self.assertEqual(result.unreadable, [])
 
-    def test_binaries_are_skipped_by_extension_only(self):
+    def test_binaries_are_never_read_as_text(self):
         names = [self._write("x.pdf", b"%PDF-1.7\n\x00\x01\x02"),
                  self._write("y.png", b"\x89PNG\r\n\x1a\n\x00\x00"),
                  self._write("z.txt", "612345678\n".encode("utf-16-le")),  # UTF-16 without BOM

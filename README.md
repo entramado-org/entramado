@@ -19,6 +19,7 @@ Contacto, rectificaciones y retiradas: `contacto@entramado.org`
 | `datos/feed.yaml` | La cronología: fecha, titular literal, medio y enlace de cada pieza. |
 | `datos/medios.yaml` | Los dominios de los que se admiten enlaces. |
 | `datos/documentos.yaml` | Documentos oficiales, enlazados a su fuente. |
+| `datos/excepciones.yaml` | Titulares literales que el escáner confunde con un domicilio o una matrícula, aprobados uno a uno. |
 | `web/` | El sitio (Next.js con exportación estática). |
 | `scripts/` | Validación de los datos, control de enlaces y publicación. |
 | `wrangler.jsonc` | Despliegue como ficheros estáticos en Cloudflare Workers. |

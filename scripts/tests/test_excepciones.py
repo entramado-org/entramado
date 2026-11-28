@@ -1,0 +1,152 @@
+"""Titulares aprobados uno a uno (datos/excepciones.yaml) y avisos que dicen de dónde sale el hallazgo."""
+import contextlib
+import html
+import io
+import json
+import os
+import pathlib
+import sys
+import tempfile
+import unittest
+
+import yaml
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import pii_tree_scan as scan  # noqa: E402
+import texto_html  # noqa: E402
+import texto_publicado  # noqa: E402
+import validar_datos  # noqa: E402
+
+MATRICULA = "Elecciones de 2023 PSC y Junts negocian"
+DOMICILIO = "El juez cita a la cúpula en la calle Ferraz, 70"
+COMILLAS = "El 'pacto' de 2018 PNV-PSOE \"sigue vivo\""
+
+
+def _run(tmp: str, texto: str, excepciones: list | None, *flags: str, nombre: str = "texto.txt") -> tuple[int, str]:
+    ruta = os.path.join(tmp, nombre)
+    with open(ruta, "w", encoding="utf-8") as f:
+        f.write(texto)
+    args = ["--strict", *flags]
+    if excepciones is not None:
+        aprobadas = os.path.join(tmp, "excepciones.yaml")
+        with open(aprobadas, "w", encoding="utf-8") as f:
+            yaml.safe_dump({"excepciones": excepciones}, f, allow_unicode=True)
+        args += ["--exceptions", aprobadas]
+    salida = io.StringIO()
+    with contextlib.redirect_stdout(salida):
+        try:
+            code = scan.main([*args, ruta])
+        except SystemExit as e:
+            code, _ = 1, print(e)
+    return code, salida.getvalue()
+
+
+class Excepciones(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = self._tmp.name
+
+    def test_los_titulares_de_ejemplo_fallan_sin_excepcion(self):
+        for titular, etiqueta in ((MATRICULA, "matrícula"), (DOMICILIO, "domicilio"), (COMILLAS, "matrícula")):
+            with self.subTest(titular):
+                code, salida = _run(self.tmp, titular + "\n", [], "--by-line")
+                self.assertEqual(code, 1)
+                self.assertIn(f"[{etiqueta}]", salida)
+                self.assertIn("datos/excepciones.yaml", salida)
+
+    def test_un_titular_aprobado_pasa_como_lo_escriba_el_sitio(self):
+        una = json.dumps(COMILLAS, ensure_ascii=False)[1:-1]
+        formas = [COMILLAS, f"<h3>{html.escape(COMILLAS)}</h3>", f'{{"titulo":"{una}"}}',
+                  'push([1,"' + json.dumps(una, ensure_ascii=False)[1:-1] + '"])']
+        for forma in formas:
+            with self.subTest(forma):
+                self.assertEqual(_run(self.tmp, forma + "\n", [], )[0], 1)
+                self.assertEqual(_run(self.tmp, forma + "\n", [{"titulo": COMILLAS, "etiquetas": ["matrícula"]}])[0], 0)
+
+    def test_la_excepcion_no_cubre_lo_que_hay_al_lado(self):
+        aprobado = [{"titulo": MATRICULA, "etiquetas": ["matrícula"]}]
+        self.assertEqual(_run(self.tmp, MATRICULA + "\n", aprobado, "--by-line")[0], 0)
+        for texto in (MATRICULA + " en la Calle Olivo 10, 2º B\n", MATRICULA + "\n" + DOMICILIO + "\n",
+                      MATRICULA.replace("2023", "2024") + "\n"):
+            with self.subTest(texto):
+                self.assertEqual(_run(self.tmp, texto, aprobado, "--by-line")[0], 1)
+
+    def test_un_hallazgo_alto_junto_a_un_titular_aprobado_sigue_fallando(self):
+        aprobado = [{"titulo": MATRICULA, "etiquetas": ["matrícula"]}]
+        code, salida = _run(self.tmp, MATRICULA + ", llamó al " + "6" + "23456789\n", aprobado, "--by-line")
+        self.assertEqual(code, 1)
+        self.assertIn("ALTO", salida)
+
+    def test_una_excepcion_que_no_hace_falta_o_no_coincide_se_rechaza(self):
+        malas = [
+            {"titulo": "El juez cita a declarar al exministro", "etiquetas": ["matrícula"]},  # no da ningún hallazgo
+            {"titulo": MATRICULA, "etiquetas": ["domicilio"]},  # la etiqueta no es la que da
+            {"titulo": MATRICULA, "etiquetas": ["domicilio", "matrícula"]},  # una de más
+            {"titulo": MATRICULA + ", llamó al " + "6" + "23456789", "etiquetas": ["matrícula"]},  # lleva uno alto
+            {"titulo": MATRICULA},
+            {"titulo": MATRICULA, "etiquetas": ["matrícula"], "motivo": "x"},
+        ]
+        for mala in malas:
+            with self.subTest(mala):
+                code, salida = _run(self.tmp, "nada\n", [mala])
+                self.assertEqual(code, 1)
+                self.assertNotIn("Junts", salida)
+
+    def test_el_validador_exige_el_titular_exacto_de_un_item(self):
+        carpeta = pathlib.Path(self.tmp)
+        (carpeta / "medios.yaml").write_text("medios:\n- www.example.org\n", encoding="utf-8")
+        feed = {"items": [{"iso": "2026-01-02", "titulo": MATRICULA, "medio": "Ejemplo", "url": "https://www.example.org/pieza-uno"}]}
+        (carpeta / "feed.yaml").write_text(yaml.safe_dump(feed, allow_unicode=True), encoding="utf-8")
+
+        def errores(excepciones):
+            (carpeta / "excepciones.yaml").write_text(yaml.safe_dump({"excepciones": excepciones}, allow_unicode=True), encoding="utf-8")
+            return validar_datos.validar(str(carpeta / "feed.yaml"))
+
+        self.assertEqual(errores([]), [])
+        self.assertEqual(errores([{"titulo": MATRICULA, "etiquetas": ["matrícula"]}]), [])
+        for mala in ([{"titulo": MATRICULA + ".", "etiquetas": ["matrícula"]}],
+                     [{"titulo": MATRICULA, "etiquetas": ["DNI"]}],
+                     [{"titulo": MATRICULA, "etiquetas": []}],
+                     [{"titulo": MATRICULA, "etiquetas": ["matrícula"]}] * 2,
+                     [{"titulo": MATRICULA}]):
+            with self.subTest(mala):
+                self.assertTrue(errores(mala))
+
+
+class Origenes(unittest.TestCase):
+    def test_el_aviso_dice_el_campo_y_no_la_linea_del_volcado(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            feed = os.path.join(tmp, "feed.yaml")
+            with open(feed, "w", encoding="utf-8") as f:
+                yaml.safe_dump({"items": [{"titulo": "Uno", "medio": "M"}, {"titulo": MATRICULA, "medio": "M"}]}, f, allow_unicode=True)
+            origen, volcado = os.path.join(tmp, "origen.txt"), io.StringIO()
+            with contextlib.redirect_stdout(volcado):
+                self.assertEqual(texto_publicado.main(["--origenes", origen, feed]), 0)
+            self.assertEqual(volcado.getvalue().splitlines(), ["M", "Uno", "M", MATRICULA])
+            code, salida = _run(tmp, volcado.getvalue(), [], "--by-line", "--origins", origen)
+            self.assertEqual(code, 1)
+            self.assertIn(f"bajo  {feed}: items › 2 › titulo  [matrícula]", salida)
+            self.assertNotIn("texto.txt", salida)
+
+    def test_un_fichero_de_origenes_que_no_cuadra_falla(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            origen = os.path.join(tmp, "origen.txt")
+            with open(origen, "w", encoding="utf-8") as f:
+                f.write("una sola línea\n")
+            self.assertEqual(_run(tmp, "dos\nlíneas\n", None, "--by-line", "--origins", origen)[0], 1)
+
+    def test_las_paginas_dicen_de_que_pagina_sale_cada_linea(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pagina, origen = os.path.join(tmp, "p.html"), os.path.join(tmp, "origen.txt")
+            with open(pagina, "w", encoding="utf-8") as f:
+                f.write('<html><head><title>T</title></head><body><p>Uno</p><img alt="Dos"><p>Tres</p></body></html>')
+            volcado = io.StringIO()
+            with contextlib.redirect_stdout(volcado):
+                self.assertEqual(texto_html.main(["--origenes", origen, pagina]), 0)
+            with open(origen, encoding="utf-8") as f:
+                self.assertEqual(f.read().splitlines(), [f"página {pagina}"] * len(volcado.getvalue().splitlines()))
+
+
+if __name__ == "__main__":
+    unittest.main()
