@@ -8,6 +8,7 @@ regla se aplique al texto tal como se lee: las etiquetas en línea se unen sin s
 
     python3 scripts/texto_html.py web/out/index.html … > texto.txt
 """
+import os
 import sys
 from html.parser import HTMLParser
 
@@ -75,6 +76,10 @@ def main(rutas):
     # --origenes RUTA: en la línea N de RUTA, la página de la que sale la línea N de la salida.
     origenes = None
     if rutas[:1] == ["--origenes"]:
+        # El mapa no puede ser una de las entradas: abrirlo para escribir la vaciaría.
+        if any(os.path.exists(rutas[1]) and os.path.exists(r) and os.path.samefile(rutas[1], r) for r in rutas[2:]):
+            print("--origenes no puede ser un fichero de entrada", file=sys.stderr)
+            return 1
         origenes, rutas = open(rutas[1], "w", encoding="utf-8"), rutas[2:]
     vacias = []
     for ruta in rutas:

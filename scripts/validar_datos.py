@@ -106,7 +106,9 @@ def _load(path: str, key: str) -> list:
         try:
             data = yaml.load(texto, Loader=_SinClavesRepetidas)  # noqa: S506 - a SafeLoader subclass
         except yaml.YAMLError as error:
-            raise SystemExit(f"{path}: {error}")
+            # Only the place: PyYAML quotes the offending line, which may be a headline.
+            mark = getattr(error, "problem_mark", None)
+            raise SystemExit(f"{path}: YAML no válido" + (f", línea {mark.line + 1}, columna {mark.column + 1}" if mark else ""))
     if not isinstance(data, dict) or set(data) != {key} or not isinstance(data[key], list):
         raise SystemExit(f"{path}: se espera un único bloque «{key}:» con una lista")
     return data[key]

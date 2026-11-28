@@ -34,7 +34,7 @@ trap 'rm -rf "$texto"' EXIT
 # uno, en datos/excepciones.yaml. El aviso dice el fichero y el campo, no la línea del volcado.
 excepciones="$PWD/datos/excepciones.yaml"
 "$PYTHON" scripts/texto_publicado.py --origenes "$texto/origen_publicado.txt" datos/feed.yaml datos/documentos.yaml > "$texto/texto_publicado.txt"
-"$PYTHON" scripts/pii_tree_scan.py --strict --by-line --exceptions "$excepciones" --origins "$texto/origen_publicado.txt" "$texto/texto_publicado.txt"
+"$PYTHON" scripts/pii_tree_scan.py --strict --by-line --whole-line --exceptions "$excepciones" --origins "$texto/origen_publicado.txt" "$texto/texto_publicado.txt"
 (cd scripts && "$PYTHON" -W error -m unittest discover tests)
 (
   # Se construye y se prueba sin credenciales y con la URL del sitio fija: nada del entorno llega al HTML.

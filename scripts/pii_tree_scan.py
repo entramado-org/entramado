@@ -153,6 +153,8 @@ class Hit:
     line: int
     label: str
     masked: str  # the line as the API would serve it (identifier replaced by its placeholder)
+    start: int = -1  # columns of the match in its line; `end` is past the line when the match runs on below
+    end: int = -1
 
     @property
     def high(self) -> bool:
@@ -233,6 +235,7 @@ def scan_text(path: str, text: str) -> list[Hit]:
         starts.append(starts[-1] + len(line) + 1)
     found: dict[int, list[tuple[int, int, _Rule, str, bool]]] = {}  # line -> (start, end, rule, raw, as written)
     tails: dict[int, list[tuple[int, int, str]]] = {}  # line -> (start, end, placeholder) of a match begun above
+    runs_on: set[tuple[int, int]] = set()  # (line, start) of a match that continues on the next line
     ordered = _matches(RULES, text)
     seen = {(start, end) for _, start, end, _ in ordered}
     apart = [m for m in _matches(_BEFORE_ADDRESSES + _MAIL_RULES, text)[:]
@@ -240,6 +243,8 @@ def scan_text(path: str, text: str) -> list[Hit]:
     for rule, start, end, raw in ordered + apart:
         i = bisect_right(starts, start) - 1
         found.setdefault(i, []).append((start - starts[i], min(end - starts[i], len(lines[i])), rule, raw, True))
+        if end - starts[i] > len(lines[i]):
+            runs_on.add((i, start - starts[i]))
         # A match that runs over a line break counts once, on its first line, but stays masked on the others:
         # the report of another hit there must not print the rest of it.
         j = i + 1
@@ -255,7 +260,7 @@ def scan_text(path: str, text: str) -> list[Hit]:
     hits = []
     for i, matches in sorted(found.items()):
         fp_spans = [m.span() for fp in FALSE_POSITIVE for m in fp.finditer(lines[i])]
-        labels: dict[tuple[str, str], str] = {}
+        labels: dict[tuple[str, str], tuple[str, int, int]] = {}
         spans = list(tails.get(i, []))
         for start, end, rule, raw, as_written in matches:
             value = _normalise(raw).upper()
@@ -264,10 +269,10 @@ def scan_text(path: str, text: str) -> list[Hit]:
             # Masked in the report even when it does not count (repeated, or a wrong check character).
             spans.append((start, end, rule.placeholder))
             if (rule.label, value) not in labels and (as_written or _check_ok(rule.label, value)):
-                labels[rule.label, value] = rule.label
+                labels[rule.label, value] = (rule.label, start, end + ((i, start) in runs_on))
         if labels:
             masked = _masked(lines[i], spans)
-            hits.extend(Hit(path, i + 1, label, masked) for label in labels.values())
+            hits.extend(Hit(path, i + 1, label, masked, start, end) for label, start, end in labels.values())
     return hits
 
 
@@ -349,53 +354,76 @@ def _sha256(path: str) -> str:
 
 
 def _forms(text: str) -> set[str]:
-    """An approved headline as the built site may write it: as is, HTML-escaped, and inside one or two JSON strings."""
+    """An approved headline as the built site may write it: as is, HTML-escaped, and inside one or two JSON strings
+    (with the characters the hydration script of Next.js writes as \\uXXXX)."""
+    def next_js(s: str) -> str:
+        return s.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+
     once = json.dumps(text, ensure_ascii=False)[1:-1]
-    return {text, html.escape(text), html.escape(text, quote=False), once, json.dumps(once, ensure_ascii=False)[1:-1]}
+    twice = json.dumps(once, ensure_ascii=False)[1:-1]
+    twice_next = json.dumps(next_js(once), ensure_ascii=False)[1:-1]
+    return {text, html.escape(text), html.escape(text, quote=False), once, twice, next_js(once), twice_next}
+
+
+def _yaml(path: str):
+    """The YAML of `path`; a syntax error names the place only (PyYAML quotes the line, which may be a headline)."""
+    import yaml  # only the options that read data need it; the tree scan stays on the standard library
+
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return yaml.safe_load(handle)
+    except yaml.YAMLError as error:
+        mark = getattr(error, "problem_mark", None)
+        where = f", línea {mark.line + 1}, columna {mark.column + 1}" if mark else ""
+        raise SystemExit(f"{_safe(path)}: YAML no válido{where}") from None
 
 
 def load_exceptions(path: str) -> list[str]:
     """The headlines whose address/plate hits the owner approved one by one (`datos/excepciones.yaml`). Each must
     still need its exception, and exactly that one: the labels it lists are the low-severity labels the headline
     raises on its own, and it raises no high-severity one. Messages name the entry by position, never its text."""
-    import yaml  # only this option needs it; the tree scan stays on the standard library
-
-    with open(path, encoding="utf-8") as handle:
-        data = yaml.safe_load(handle)
+    data = _yaml(path)
     if not isinstance(data, dict) or set(data) != {"excepciones"} or not isinstance(data["excepciones"], list):
-        raise SystemExit(f"{path}: se espera un único bloque «excepciones:» con una lista")
+        raise SystemExit(f"{_safe(path)}: se espera un único bloque «excepciones:» con una lista")
     titles = []
     for n, row in enumerate(data["excepciones"]):
         if not isinstance(row, dict) or set(row) != {"titulo", "etiquetas"} or not isinstance(row["titulo"], str) \
-                or not isinstance(row["etiquetas"], list) or not all(isinstance(e, str) for e in row["etiquetas"]):
-            raise SystemExit(f"{path}: excepciones[{n}] lleva «titulo» (texto) y «etiquetas» (lista)")
+                or "\n" in row["titulo"] or not isinstance(row["etiquetas"], list) \
+                or not all(isinstance(e, str) for e in row["etiquetas"]):
+            raise SystemExit(f"{_safe(path)}: excepciones[{n}] lleva «titulo» (una línea de texto) y «etiquetas» (lista)")
         hits = scan_text("", row["titulo"])
         raised = sorted({h.label for h in hits if not h.high})
         if any(h.high for h in hits) or not raised or sorted(row["etiquetas"]) != raised:
-            raise SystemExit(f"{path}: excepciones[{n}] no vale: el titular debe dar solo hallazgos de baja severidad "
+            raise SystemExit(f"{_safe(path)}: excepciones[{n}] no vale: el titular debe dar solo hallazgos de baja severidad "
                              f"y «etiquetas» debe ser exactamente {raised}")
         titles.append(row["titulo"])
     return titles
 
 
-def _with_exceptions(rel: str, text: str, forms: list[str]) -> list[Hit]:
-    """Hits of `text`; the low-severity ones are looked for again with every approved headline blanked out, so
-    an exception covers the headline and nothing next to it, and never a high-severity hit inside it."""
+def _with_exceptions(rel: str, text: str, forms: list[str], whole: bool = False) -> list[Hit]:
+    """Hits of `text` without the low-severity ones that lie wholly inside an approved headline: a match that
+    starts before it, runs past it (another street number, a floor) or continues on the next line still counts,
+    and so does any high-severity hit. With `whole`, the headline must be the entire line (a field of the data)."""
     hits = scan_text(rel, text)
     if not forms or all(h.high for h in hits):
         return hits
-    blank = text
-    for form in forms:
-        blank = blank.replace(form, _FILL * len(form))
-    return [h for h in hits if h.high] + [h for h in scan_text(rel, blank) if not h.high]
+    lines = text.split("\n")
+    kept = []
+    for h in hits:
+        line = lines[h.line - 1]
+        spans = [(0, len(line))] if whole and line in forms else [] if whole else [
+            (m.start(), m.end()) for form in forms for m in re.finditer(re.escape(form), line)]
+        if h.high or not any(a <= h.start and h.end <= b for a, b in spans):
+            kept.append(h)
+    return kept
 
 
 def scan_paths(paths: list[str], root: str = ROOT, closed: bool = False, by_line: bool = False,
-               exceptions: list[str] | None = None) -> TreeScan:
+               exceptions: list[str] | None = None, whole: bool = False) -> TreeScan:
     """`closed` is the whole-tree mode: a file is an approved binary or a known text format, or it fails."""
     result = TreeScan()
-    # Longest first: a headline that contains another is blanked whole.
-    forms = sorted({f for title in exceptions or [] for f in _forms(title)}, key=len, reverse=True)
+    # A field of the data is the headline as written; the built site may escape it.
+    forms = list(exceptions or []) if whole else sorted({f for title in exceptions or [] for f in _forms(title)})
     for rel in paths:
         ext = os.path.splitext(rel)[1].lower()
         full = os.path.join(root, rel)
@@ -430,10 +458,13 @@ def scan_paths(paths: list[str], root: str = ROOT, closed: bool = False, by_line
                 if by_line:
                     # Each line is a text of its own (a field, a block of a page): no rule joins two of them.
                     for n, line in enumerate(text.splitlines(), 1):
-                        result.hits.extend(Hit(h.path, n, h.label, h.masked) for h in _with_exceptions(rel, line, forms))
+                        result.hits.extend(Hit(h.path, n, h.label, h.masked) for h in _with_exceptions(rel, line, forms, whole))
                 else:
-                    result.hits.extend(_with_exceptions(rel, text, forms))
+                    result.hits.extend(_with_exceptions(rel, text, forms, whole and by_line))
     return result
+
+
+_ORIGIN = re.compile(r"(?:página )?[\w./+-]+(?:: \w+(?: › \w+)*)?")
 
 
 def _counts(counter: Counter) -> str:
@@ -453,23 +484,34 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--origins", metavar="FILE",
                     help="with --by-line and one file: line N of FILE says where line N of the dump comes from, "
                          "and the report prints that instead of the dump's path and line")
+    ap.add_argument("--whole-line", action="store_true",
+                    help="with --by-line and --exceptions: an exception counts only when the line IS the headline "
+                         "(a field of the data), not when the headline is part of it")
     args = ap.parse_args(argv)
+    if args.whole_line and not (args.by_line and args.exceptions):
+        ap.error("--whole-line needs --by-line and --exceptions")
     origins = None
     if args.origins:
         if not args.by_line or len(args.paths) != 1:
             ap.error("--origins needs --by-line and exactly one file")
+        if not os.path.isfile(args.paths[0]) or os.path.samefile(args.origins, args.paths[0]):
+            print("pii-tree-scan: --origins no puede ser el propio volcado")
+            return 1
         with open(args.origins, encoding="utf-8") as handle:
             origins = handle.read().splitlines()
         with open(args.paths[0], encoding="utf-8") as handle:
-            if len(handle.read().splitlines()) != len(origins):
-                print("pii-tree-scan: --origins no tiene una línea por cada línea del volcado")
-                return 1
+            dumped = len(handle.read().splitlines())
+        # One place per line of the dump, each of the shape the extractors write (a file, then keys and positions)
+        # and free of identifiers: the report prints it. An empty dump means the extractor read nothing.
+        if not dumped or dumped != len(origins) or not all(_ORIGIN.fullmatch(o) and not scan_text("", o) for o in origins):
+            print("pii-tree-scan: --origins no es el mapa de un volcado con al menos una línea")
+            return 1
     exceptions = load_exceptions(args.exceptions) if args.exceptions else None
     # Files named on the command line are relative to where the caller stands, and every one must exist: a gate
     # that scans nothing must not pass.
     # (joined to the caller's directory as written: normalising `x/../f` would scan a file the caller cannot open)
     paths = [os.path.join(os.getcwd(), p) for p in args.paths] or tracked_files(ROOT)
-    result = scan_paths(paths, closed=not args.paths, by_line=args.by_line, exceptions=exceptions)
+    result = scan_paths(paths, closed=not args.paths, by_line=args.by_line, exceptions=exceptions, whole=args.whole_line)
     # A tracked path that cannot be read (deleted, or a link whose target is gone) fails as well: whether a file
     # is there is decided once, when it is read.
     for path in result.missing:

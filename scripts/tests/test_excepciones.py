@@ -72,6 +72,46 @@ class Excepciones(unittest.TestCase):
             with self.subTest(texto):
                 self.assertEqual(_run(self.tmp, texto, aprobado, "--by-line")[0], 1)
 
+    def test_otro_portal_un_piso_u_otro_campo_no_heredan_la_excepcion(self):
+        aprobado = [{"titulo": DOMICILIO, "etiquetas": ["domicilio"]}]
+        self.assertEqual(_run(self.tmp, DOMICILIO + "\n", aprobado, "--by-line", "--whole-line")[0], 0)
+        self.assertEqual(_run(self.tmp, f"<h3>{DOMICILIO}</h3>\n", aprobado)[0], 0)
+        for texto in (DOMICILIO + "1", DOMICILIO + ", 2º B", DOMICILIO + " bis, escalera 2"):
+            with self.subTest(texto):
+                # ni como campo de los datos ni dentro de una página
+                self.assertEqual(_run(self.tmp, texto + "\n", aprobado, "--by-line", "--whole-line")[0], 1)
+                if scan.scan_text("", texto)[0].end > len(DOMICILIO):
+                    self.assertEqual(_run(self.tmp, f"<h3>{texto}</h3>\n", aprobado)[0], 1)
+        # el titular aprobado, dentro de otro campo de los datos
+        self.assertEqual(_run(self.tmp, "Nota: " + DOMICILIO + "\n", aprobado, "--by-line", "--whole-line")[0], 1)
+
+    def test_el_titular_aprobado_tal_como_lo_escribe_la_hidratacion_de_next(self):
+        titular = "Elecciones de 2023 PSC & Junts <negocian>"
+        aprobado = [{"titulo": titular, "etiquetas": ["matrícula"]}]
+        una = json.dumps(titular, ensure_ascii=False)[1:-1].replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+        for forma in (f'{{"titulo":"{una}"}}', 'push([1,"' + json.dumps(una)[1:-1] + '"])', f"<h3>{html.escape(titular)}</h3>"):
+            with self.subTest(forma):
+                self.assertEqual(_run(self.tmp, forma + "\n", [])[0], 1)
+                self.assertEqual(_run(self.tmp, forma + "\n", aprobado)[0], 0)
+
+    def test_un_yaml_roto_no_copia_el_titular_al_aviso(self):
+        roto = "excepciones:\n- titulo: Marcador secreto: " + MATRICULA + "\n  etiquetas: [matrícula]\n"
+        carpeta = pathlib.Path(self.tmp)
+        (carpeta / "excepciones.yaml").write_text(roto, encoding="utf-8")
+        (carpeta / "texto.txt").write_text("nada\n", encoding="utf-8")
+        salida = io.StringIO()
+        with contextlib.redirect_stdout(salida), contextlib.redirect_stderr(salida):
+            with self.assertRaises(SystemExit) as e:
+                scan.main(["--strict", "--exceptions", str(carpeta / "excepciones.yaml"), str(carpeta / "texto.txt")])
+        self.assertNotIn("Marcador", salida.getvalue() + str(e.exception))
+        self.assertIn("línea 2", str(e.exception))
+        (carpeta / "medios.yaml").write_text("medios:\n- www.example.org\n", encoding="utf-8")
+        (carpeta / "feed.yaml").write_text(yaml.safe_dump({"items": [{"iso": "2026-01-02", "titulo": MATRICULA, "medio": "E", "url": "https://www.example.org/pieza-uno"}]}, allow_unicode=True), encoding="utf-8")
+        with self.assertRaises(SystemExit) as e:
+            validar_datos.validar(str(carpeta / "feed.yaml"))
+        self.assertNotIn("Marcador", str(e.exception))
+        self.assertIn("línea 2", str(e.exception))
+
     def test_un_hallazgo_alto_junto_a_un_titular_aprobado_sigue_fallando(self):
         aprobado = [{"titulo": MATRICULA, "etiquetas": ["matrícula"]}]
         code, salida = _run(self.tmp, MATRICULA + ", llamó al " + "6" + "23456789\n", aprobado, "--by-line")
@@ -135,6 +175,38 @@ class Origenes(unittest.TestCase):
             with open(origen, "w", encoding="utf-8") as f:
                 f.write("una sola línea\n")
             self.assertEqual(_run(tmp, "dos\nlíneas\n", None, "--by-line", "--origins", origen)[0], 1)
+
+    def test_el_volcado_no_vale_como_mapa_ni_un_volcado_vacio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            volcado = os.path.join(tmp, "texto.txt")
+            code, salida = _run(tmp, MATRICULA + "\n", None, "--by-line", "--origins", volcado)
+            self.assertEqual(code, 1)
+            self.assertNotIn("Junts", salida)
+            copia = os.path.join(tmp, "copia.txt")  # un mapa que no tiene forma de mapa
+            with open(copia, "w", encoding="utf-8") as f:
+                f.write(MATRICULA + "\n")
+            code, salida = _run(tmp, MATRICULA + "\n", None, "--by-line", "--origins", copia)
+            self.assertEqual(code, 1)
+            self.assertNotIn("Junts", salida)
+            vacio = os.path.join(tmp, "vacio.txt")
+            open(vacio, "w").close()
+            self.assertEqual(_run(tmp, "", None, "--by-line", "--origins", vacio)[0], 1)
+
+    def test_el_mapa_no_puede_ser_una_entrada_y_sin_campos_falla(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            feed = os.path.join(tmp, "feed.yaml")
+            with open(feed, "w", encoding="utf-8") as f:
+                f.write("items:\n- titulo: Uno\n")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(texto_publicado.main(["--origenes", feed, feed]), 1)
+                self.assertEqual(texto_html.main(["--origenes", feed, feed]), 1)
+            with open(feed, encoding="utf-8") as f:
+                self.assertIn("Uno", f.read())
+            vacio = os.path.join(tmp, "vacio.yaml")
+            with open(vacio, "w", encoding="utf-8") as f:
+                f.write("items: []\n")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(texto_publicado.main([vacio]), 1)
 
     def test_las_paginas_dicen_de_que_pagina_sale_cada_linea(self):
         with tempfile.TemporaryDirectory() as tmp:
