@@ -112,6 +112,64 @@ class Excepciones(unittest.TestCase):
         self.assertNotIn("Marcador", str(e.exception))
         self.assertIn("línea 2", str(e.exception))
 
+    def test_una_segunda_direccion_con_el_mismo_valor_no_se_pierde(self):
+        aprobado = [{"titulo": "Obras en la calle Valle Verde, 10", "etiquetas": ["domicilio"]}]
+        pagina = "<p>Obras en la calle Valle Verde, 10</p><p>Sede en la calle Valleverde, 10</p>\n"
+        self.assertEqual(_run(self.tmp, "<p>Obras en la calle Valle Verde, 10</p>\n", aprobado)[0], 0)
+        self.assertEqual(_run(self.tmp, pagina, aprobado)[0], 1)
+        self.assertEqual(_run(self.tmp, "<p>Obras en la calle Valle Verde, 10</p><p>Obras en la calle Valle Verde, 10 bis</p>\n", aprobado)[0], 1)
+
+    def test_el_titular_aprobado_solo_vale_entero_y_en_un_titular(self):
+        aprobado = [{"titulo": DOMICILIO, "etiquetas": ["domicilio"]}]
+        # ampliado dentro de un elemento o de una cadena: el tramo señalado es el mismo, pero ya no es el titular
+        for texto in (f"<h3>{DOMICILIO} bis, escalera 2</h3>", f"<p>Reside en {DOMICILIO}</p>", f'{{"t":"{DOMICILIO} bis"}}'):
+            with self.subTest(texto):
+                self.assertEqual(_run(self.tmp, texto + "\n", aprobado)[0], 1)
+        # en los datos, el mismo texto en un campo que no es el titular de un ítem
+        origen = os.path.join(self.tmp, "origen.txt")
+        for donde, esperado in (("datos/feed.yaml: items › 3 › titulo", 0), ("datos/feed.yaml: items › 3 › medio", 1),
+                                ("datos/documentos.yaml: documentos › 1 › titulo", 1)):
+            with self.subTest(donde):
+                with open(origen, "w", encoding="utf-8") as f:
+                    f.write(donde + "\n")
+                code = _run(self.tmp, DOMICILIO + "\n", aprobado, "--by-line", "--whole-line", "--origins", origen)[0]
+                self.assertEqual(code, esperado)
+
+    def test_una_aprobacion_de_matricula_no_silencia_un_domicilio(self):
+        titular = "Ferraz, 70: las claves de 2023 PSC"
+        aprobado = [{"titulo": titular, "etiquetas": ["matrícula"]}]
+        self.assertEqual(_run(self.tmp, titular + "\n", aprobado, "--by-line", "--whole-line")[0], 0)
+        code, salida = _run(self.tmp, f"<p>Reside en {titular}</p>\n", aprobado)
+        self.assertEqual(code, 1)
+        self.assertIn("[domicilio]", salida)
+
+    def test_comillas_y_ampersand_en_el_orden_en_que_escribe_next(self):
+        titular = "Acto en la calle d'Artagnan, 7: \"A & B\""
+        aprobado = [{"titulo": titular, "etiquetas": ["domicilio"]}]
+
+        def next_js(s):
+            return s.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+
+        carga = json.dumps(json.dumps({"children": titular}, ensure_ascii=False), ensure_ascii=False)
+        forma = "<script>self.__next_f.push([1," + next_js(carga) + "])</script>"
+        self.assertEqual(_run(self.tmp, forma + "\n", [])[0], 1)
+        self.assertEqual(_run(self.tmp, forma + "\n", aprobado)[0], 0)
+
+    def test_un_escalar_que_no_convierte_no_copia_su_texto_al_aviso(self):
+        roto = "excepciones:\n- titulo: !!int Marcador privado\n  etiquetas: [matrícula]\n"
+        carpeta = pathlib.Path(self.tmp)
+        (carpeta / "excepciones.yaml").write_text(roto, encoding="utf-8")
+        (carpeta / "texto.txt").write_text("nada\n", encoding="utf-8")
+        (carpeta / "medios.yaml").write_text("medios:\n- www.example.org\n", encoding="utf-8")
+        (carpeta / "feed.yaml").write_text("items:\n- titulo: !!int Marcador privado\n", encoding="utf-8")
+        for llamada in (lambda: scan.main(["--strict", "--exceptions", str(carpeta / "excepciones.yaml"), str(carpeta / "texto.txt")]),
+                        lambda: validar_datos.validar(str(carpeta / "feed.yaml"))):
+            salida = io.StringIO()
+            with contextlib.redirect_stdout(salida), contextlib.redirect_stderr(salida):
+                with self.assertRaises(SystemExit) as e:
+                    llamada()
+            self.assertNotIn("Marcador", salida.getvalue() + str(e.exception))
+
     def test_un_hallazgo_alto_junto_a_un_titular_aprobado_sigue_fallando(self):
         aprobado = [{"titulo": MATRICULA, "etiquetas": ["matrícula"]}]
         code, salida = _run(self.tmp, MATRICULA + ", llamó al " + "6" + "23456789\n", aprobado, "--by-line")

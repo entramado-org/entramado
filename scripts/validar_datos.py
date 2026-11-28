@@ -105,7 +105,7 @@ def _load(path: str, key: str) -> list:
     if True:
         try:
             data = yaml.load(texto, Loader=_SinClavesRepetidas)  # noqa: S506 - a SafeLoader subclass
-        except yaml.YAMLError as error:
+        except Exception as error:  # noqa: BLE001 - a scalar that fails to convert raises ValueError with its text
             # Only the place: PyYAML quotes the offending line, which may be a headline.
             mark = getattr(error, "problem_mark", None)
             raise SystemExit(f"{path}: YAML no válido" + (f", línea {mark.line + 1}, columna {mark.column + 1}" if mark else ""))

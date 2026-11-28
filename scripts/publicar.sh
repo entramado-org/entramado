@@ -51,7 +51,7 @@ excepciones="$PWD/datos/excepciones.yaml"
   find out -type f ! -name '*.png' -print0 | xargs -0 "$PYTHON" ../scripts/pii_tree_scan.py --strict --exceptions "$excepciones"
   # …y el texto de cada página tal como se lee: el HTML reparte una frase entre etiquetas.
   "$PYTHON" ../scripts/texto_html.py --origenes "$texto/origen_paginas.txt" $(find out -type f -name '*.html') > "$texto/texto_paginas.txt"
-  "$PYTHON" ../scripts/pii_tree_scan.py --strict --by-line --exceptions "$excepciones" --origins "$texto/origen_paginas.txt" "$texto/texto_paginas.txt"
+  "$PYTHON" ../scripts/pii_tree_scan.py --strict --by-line --whole-line --exceptions "$excepciones" --origins "$texto/origen_paginas.txt" "$texto/texto_paginas.txt"
   npx playwright test
 )
 if [ "${1:-}" = "--sin-desplegar" ]; then

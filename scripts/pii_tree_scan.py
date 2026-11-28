@@ -225,10 +225,11 @@ def _masked(line: str, spans: list[tuple[int, int, str]]) -> str:
     return redact_text("".join(out)).strip()[:160]
 
 
-def scan_text(path: str, text: str) -> list[Hit]:
+def scan_text(path: str, text: str, every: bool = False) -> list[Hit]:
     """Apply the serve-time rules in order (as `redact_text` does) to the text as written and the high-severity
     ones to the normalised variants of each line; keep every match that is neither a known false-positive
-    shape nor a synthetic fixture (nor, when only a variant finds it, a wrong check character)."""
+    shape nor a synthetic fixture (nor, when only a variant finds it, a wrong check character). A value repeated
+    in a line counts once, unless `every`: then each match is a hit with its own columns."""
     lines = text.split("\n")
     starts = [0]
     for line in lines[:-1]:
@@ -260,7 +261,7 @@ def scan_text(path: str, text: str) -> list[Hit]:
     hits = []
     for i, matches in sorted(found.items()):
         fp_spans = [m.span() for fp in FALSE_POSITIVE for m in fp.finditer(lines[i])]
-        labels: dict[tuple[str, str], tuple[str, int, int]] = {}
+        labels: dict[tuple, tuple[str, int, int]] = {}
         spans = list(tails.get(i, []))
         for start, end, rule, raw, as_written in matches:
             value = _normalise(raw).upper()
@@ -268,8 +269,9 @@ def scan_text(path: str, text: str) -> list[Hit]:
                 continue
             # Masked in the report even when it does not count (repeated, or a wrong check character).
             spans.append((start, end, rule.placeholder))
-            if (rule.label, value) not in labels and (as_written or _check_ok(rule.label, value)):
-                labels[rule.label, value] = (rule.label, start, end + ((i, start) in runs_on))
+            key = (rule.label, value, start) if every else (rule.label, value)
+            if key not in labels and (as_written or _check_ok(rule.label, value)):
+                labels[key] = (rule.label, start, end + ((i, start) in runs_on))
         if labels:
             masked = _masked(lines[i], spans)
             hits.extend(Hit(path, i + 1, label, masked, start, end) for label, start, end in labels.values())
@@ -355,14 +357,16 @@ def _sha256(path: str) -> str:
 
 def _forms(text: str) -> set[str]:
     """An approved headline as the built site may write it: as is, HTML-escaped, and inside one or two JSON strings
-    (with the characters the hydration script of Next.js writes as \\uXXXX)."""
+    (with the characters the hydration script of Next.js writes as \\uXXXX, before or after the outer string)."""
     def next_js(s: str) -> str:
         return s.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
 
-    once = json.dumps(text, ensure_ascii=False)[1:-1]
-    twice = json.dumps(once, ensure_ascii=False)[1:-1]
-    twice_next = json.dumps(next_js(once), ensure_ascii=False)[1:-1]
-    return {text, html.escape(text), html.escape(text, quote=False), once, twice, next_js(once), twice_next}
+    def inner(s: str) -> str:
+        return json.dumps(s, ensure_ascii=False)[1:-1]
+
+    once = inner(text)
+    return {text, html.escape(text), html.escape(text, quote=False), once, next_js(once), inner(once),
+            inner(next_js(once)), next_js(inner(once))}
 
 
 def _yaml(path: str):
@@ -372,7 +376,7 @@ def _yaml(path: str):
     try:
         with open(path, encoding="utf-8") as handle:
             return yaml.safe_load(handle)
-    except yaml.YAMLError as error:
+    except Exception as error:  # noqa: BLE001 - a scalar that fails to convert raises ValueError with its text
         mark = getattr(error, "problem_mark", None)
         where = f", línea {mark.line + 1}, columna {mark.column + 1}" if mark else ""
         raise SystemExit(f"{_safe(path)}: YAML no válido{where}") from None
@@ -400,30 +404,45 @@ def load_exceptions(path: str) -> list[str]:
     return titles
 
 
-def _with_exceptions(rel: str, text: str, forms: list[str], whole: bool = False) -> list[Hit]:
-    """Hits of `text` without the low-severity ones that lie wholly inside an approved headline: a match that
-    starts before it, runs past it (another street number, a floor) or continues on the next line still counts,
-    and so does any high-severity hit. With `whole`, the headline must be the entire line (a field of the data)."""
-    hits = scan_text(rel, text)
-    if not forms or all(h.high for h in hits):
+def _approved(forms: list[str]) -> dict[str, set[tuple[str, int, int]]]:
+    """What each written form of an approved headline raises when it stands alone: (label, start, end)."""
+    return {form: {(h.label, h.start, h.end) for h in scan_text("", form, every=True) if not h.high} for form in forms}
+
+
+_OPENS, _CLOSES = ('>', '"'), ('<', '"', '\\')  # an element's text, a JSON string, a JSON string inside another
+
+
+def _with_exceptions(rel: str, text: str, approved: dict[str, set[tuple[str, int, int]]], whole: bool = False) -> list[Hit]:
+    """Hits of `text` without the low-severity ones an approved headline raises by itself. A hit is dropped only
+    when it is one of those — same label, same columns inside the headline — and the headline is the whole line
+    (`whole`: a field of the data, a block of a page) or the whole text of an element or of a JSON string. A
+    second address beside it, a longer one (another street number, a floor), one that starts before it or runs on
+    below, a different label and every high-severity hit still count."""
+    if not approved:
+        return scan_text(rel, text)
+    hits = scan_text(rel, text, every=True)
+    if all(h.high for h in hits):
         return hits
     lines = text.split("\n")
     kept = []
     for h in hits:
         line = lines[h.line - 1]
-        spans = [(0, len(line))] if whole and line in forms else [] if whole else [
-            (m.start(), m.end()) for form in forms for m in re.finditer(re.escape(form), line)]
-        if h.high or not any(a <= h.start and h.end <= b for a, b in spans):
+        if whole:
+            places = [(0, line)] if line in approved else []
+        else:
+            places = [(m.start(), form) for form in approved for m in re.finditer(re.escape(form), line)
+                      if (m.start() == 0 or line[m.start() - 1] in _OPENS) and (m.end() == len(line) or line[m.end()] in _CLOSES)]
+        if h.high or not any((h.label, h.start - at, h.end - at) in approved[form] for at, form in places):
             kept.append(h)
     return kept
 
 
 def scan_paths(paths: list[str], root: str = ROOT, closed: bool = False, by_line: bool = False,
-               exceptions: list[str] | None = None, whole: bool = False) -> TreeScan:
+               exceptions: list[str] | None = None, whole: bool = False, titles: list[bool] | None = None) -> TreeScan:
     """`closed` is the whole-tree mode: a file is an approved binary or a known text format, or it fails."""
     result = TreeScan()
     # A field of the data is the headline as written; the built site may escape it.
-    forms = list(exceptions or []) if whole else sorted({f for title in exceptions or [] for f in _forms(title)})
+    headlines = _approved(list(exceptions or []) if whole else sorted({f for title in exceptions or [] for f in _forms(title)}))
     for rel in paths:
         ext = os.path.splitext(rel)[1].lower()
         full = os.path.join(root, rel)
@@ -458,12 +477,15 @@ def scan_paths(paths: list[str], root: str = ROOT, closed: bool = False, by_line
                 if by_line:
                     # Each line is a text of its own (a field, a block of a page): no rule joins two of them.
                     for n, line in enumerate(text.splitlines(), 1):
-                        result.hits.extend(Hit(h.path, n, h.label, h.masked) for h in _with_exceptions(rel, line, forms, whole))
+                        # In a dump of the data, only the `titulo` of a feed item may be an approved headline.
+                        ok = headlines if titles is None or titles[n - 1] else {}
+                        result.hits.extend(Hit(h.path, n, h.label, h.masked) for h in _with_exceptions(rel, line, ok, whole))
                 else:
-                    result.hits.extend(_with_exceptions(rel, text, forms, whole and by_line))
+                    result.hits.extend(_with_exceptions(rel, text, headlines, whole and by_line))
     return result
 
 
+_TITLE = re.compile(r"(?:.*/)?feed\.yaml: items › \d+ › titulo")
 _ORIGIN = re.compile(r"(?:página )?[\w./+-]+(?:: \w+(?: › \w+)*)?")
 
 
@@ -511,7 +533,8 @@ def main(argv: list[str] | None = None) -> int:
     # that scans nothing must not pass.
     # (joined to the caller's directory as written: normalising `x/../f` would scan a file the caller cannot open)
     paths = [os.path.join(os.getcwd(), p) for p in args.paths] or tracked_files(ROOT)
-    result = scan_paths(paths, closed=not args.paths, by_line=args.by_line, exceptions=exceptions, whole=args.whole_line)
+    result = scan_paths(paths, closed=not args.paths, by_line=args.by_line, exceptions=exceptions, whole=args.whole_line,
+                        titles=[bool(_TITLE.fullmatch(o) or o.startswith("página ")) for o in origins] if origins else None)
     # A tracked path that cannot be read (deleted, or a link whose target is gone) fails as well: whether a file
     # is there is decided once, when it is read.
     for path in result.missing:
