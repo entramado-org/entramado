@@ -33,20 +33,6 @@ class TextoVisible(unittest.TestCase):
         grupos = ["600", "111", "222"]
         self.assertEqual(texto_html.texto("<p>Llama al " + "<wbr>".join(grupos) + "</p>"), ["Llama al " + "".join(grupos)])
 
-    def test_un_bloque_con_saltos_sale_en_todas_sus_lecturas(self):
-        html = "<p>Vive en la Calle Olivo<br>10</p><p>Otra frase</p>"
-        self.assertEqual(texto_html.texto(html), ["Vive en la Calle Olivo", "10", "Vive en la Calle Olivo 10",
-                                                  "Vive en la Calle Olivo10", "Otra frase"])
-        self.assertIn("domicilio", self._etiquetas(html))
-        # El domicilio de la primera línea no se pierde porque la segunda lo haga parecer una fecha.
-        self.assertIn("domicilio", self._etiquetas("<p>Calle <b>Olivo</b> 10<br>de mayo a septiembre</p>"))
-        # Un salto que el navegador no dibuja: la lectura unida sin espacio también sale.
-        self.assertIn("PlazaNet 10", texto_html.texto("<p>Plaza<span hidden><br></span>Net 10</p>"))
-        self.assertEqual(texto_html.texto("<p>Una<br><br>Una</p>"), ["Una", "Una Una", "UnaUna"])
-
-    def _etiquetas(self, html: str) -> list[str]:
-        return [h.label for linea in texto_html.texto(html) for h in scan.scan_text("p.txt", linea)]
-
     def test_el_codigo_no_sale_y_los_atributos_visibles_si(self):
         html = '<head><meta name="description" content="Una descripción"><script>var a = "no";</script></head><img alt="Una imagen">'
         self.assertEqual(texto_html.texto(html), ["Una descripción", "Una imagen"])
@@ -85,6 +71,10 @@ class Lote(unittest.TestCase):
         # Tampoco dentro de un SVG, donde depende de si está en una isla de HTML: no se interpreta.
         self.assertEqual(self._main({"a.html": "<body><svg><foreignObject><template/><p>Texto</p></foreignObject></svg></body>"}), 1)
         self.assertEqual(self._main({"a.html": '<body><script/>const s = "<template>";</script><p>Texto</p></body>'}), 1)
+        # Un salto de línea se lee de varias maneras según el CSS: la página no pasa, tampoco con un `</br>` suelto.
+        for salto in ("<br>", "<br/>", "</br>", "<br hidden>"):
+            with self.subTest(salto=salto):
+                self.assertEqual(self._main({"a.html": f"<body><p>Calle Olivo{salto}10</p></body>"}), 1)
         # `/>` no cierra estos elementos: lo que sigue queda dentro y no se muestra.
         for etiqueta in ("template", "script", "style"):
             with self.subTest(autocierre=etiqueta):

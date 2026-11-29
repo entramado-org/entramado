@@ -207,11 +207,20 @@ class Enlaces(unittest.TestCase):
         page = _Page()
         page.feed("<article><h1>Primera línea<br>segunda</h1></article>")
         self.assertEqual(page.article_h1s, ["Primera línea segunda"])
-        for salto in ('<br aria-hidden="true">', '<span aria-hidden="true"><br></span>', '<br style="--mobile-display:none">'):
+        for salto in ('<br aria-hidden="true">', '<span aria-hidden="true"><br></span>', '<br style="--mobile-display:none">',
+                      '<span style="visibility:hidden"><b><br></b></span>'):
             with self.subTest(salto):
                 page = _Page()
                 page.feed(f"<article><h1>Primera{salto}línea</h1></article>")
                 self.assertEqual(page.article_h1s, ["Primera línea"])
+
+    def test_un_salto_que_no_se_dibuja_no_separa(self):
+        for salto in ("<br hidden>", '<br style="/* móvil */ display:none">', "<template><br></template>",
+                      "<span hidden><b><br></b></span>", '<span style="display:none"><br></span>'):
+            with self.subTest(salto):
+                page = _Page()
+                page.feed(f"<article><h1>Auto{salto}pista</h1></article>")
+                self.assertEqual(page.article_h1s, ["Autopista"])
 
     def test_una_region_oculta_con_cierres_opcionales_no_tapa_el_resto(self):
         for oculto in ("<ul hidden><li>a<li>b</ul>", '<div aria-hidden="true"><p>x<div>y</div></div>'):

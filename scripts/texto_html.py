@@ -13,9 +13,8 @@ import sys
 from html.parser import HTMLParser
 
 # Solo estas etiquetas separan texto para el lector; cualquier otra (strong, ins, una etiqueta propia…) va en línea.
-# `<br>` no está: es un salto dentro del mismo bloque. Si el navegador lo dibuja o no depende de CSS que aquí no se
-# evalúa, así que el bloque sale de todas las maneras en que puede leerse: cada línea por separado, unido con un
-# espacio (`Calle Olivo<br>10` es un domicilio) y unido sin nada. Sobra alguna lectura; no falta ninguna.
+# `<br>` no está: es un salto dentro del mismo bloque, y cómo se lee (dos líneas, un espacio o nada) depende de CSS
+# que aquí no se evalúa. El sitio no usa ninguno; una página que lo lleve no pasa (`saltos`).
 BLOQUE = {"address", "article", "aside", "base", "blockquote", "body", "button", "caption", "col", "colgroup",
           "dd", "details", "dialog", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1",
           "h2", "h3", "h4", "h5", "h6", "head", "header", "hgroup", "hr", "html", "iframe", "img", "input", "legend",
@@ -30,23 +29,20 @@ class Texto(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.lineas, self.actual, self.mudo, self.visibles, self.cabecera = [], [], [], 0, 0
-        self.partes, self.autocierre = [], False
+        self.autocierre = self.saltos = False
 
     def corta(self):
-        partes = [p for p in (" ".join("".join(t).split()) for t in self.partes + [self.actual]) if p]
-        lecturas = partes if len(partes) < 2 else partes + [" ".join(partes), "".join(partes)]
-        for linea in dict.fromkeys(lecturas):
+        linea = " ".join("".join(self.actual).split())
+        if linea:
             self.lineas.append(linea)
-        # El título y lo demás de la cabecera se escanean, pero no son texto del cuerpo de la página.
-        self.visibles += bool(partes) and not self.cabecera
-        self.partes, self.actual = [], []
+            # El título y lo demás de la cabecera se escanean, pero no son texto del cuerpo de la página.
+            self.visibles += not self.cabecera
+        self.actual = []
 
     def handle_starttag(self, tag, attrs):
         if tag in BLOQUE:
             self.corta()
-        if tag == "br" and not self.mudo:
-            self.partes.append(self.actual)
-            self.actual = []
+        self.saltos |= tag == "br"
         if tag in SIN_TEXTO:
             self.mudo.append(tag)
         if tag == "head":
@@ -65,6 +61,7 @@ class Texto(HTMLParser):
         self.handle_endtag(tag)
 
     def handle_endtag(self, tag):
+        self.saltos |= tag == "br"  # el navegador lee un `</br>` suelto como un salto
         if tag in BLOQUE:
             self.corta()
         # Solo su propia etiqueta cierra un bloque sin texto: `</style>` no cierra un `<template>`.
@@ -99,7 +96,7 @@ def main(rutas):
             print("--origenes no puede ser un fichero de entrada", file=sys.stderr)
             return 1
         origenes, rutas = open(rutas[1], "w", encoding="utf-8"), rutas[2:]
-    vacias, sin_cerrar = [], []
+    vacias, sin_cerrar, con_saltos = [], [], []
     for ruta in rutas:
         with open(ruta, encoding="utf-8") as f:
             pagina = lee(f.read())
@@ -116,6 +113,8 @@ def main(rutas):
         # Un `<template>`, `<script>` o `<style>` sin cerrar calla todo lo que le sigue: ese texto no se habría leído.
         if pagina.mudo or pagina.autocierre:
             sin_cerrar.append(ruta)
+        if pagina.saltos:
+            con_saltos.append(ruta)
     if origenes:
         origenes.close()
     for ruta in vacias:
@@ -123,7 +122,9 @@ def main(rutas):
     for ruta in sin_cerrar:
         print(f"texto_html: {ruta} deja sin cerrar, o abre con «/>», un bloque sin texto (template, script o style)", file=sys.stderr)
     # Sin páginas, o con una de la que no sale todo, el escáner no habría leído lo que se publica.
-    return 1 if vacias or sin_cerrar or not rutas else 0
+    for ruta in con_saltos:
+        print(f"texto_html: {ruta} lleva un <br>; su texto no se puede leer de una sola manera (usa bloques)", file=sys.stderr)
+    return 1 if vacias or sin_cerrar or con_saltos or not rutas else 0
 
 
 if __name__ == "__main__":
