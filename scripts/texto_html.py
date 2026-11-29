@@ -13,7 +13,9 @@ import sys
 from html.parser import HTMLParser
 
 # Solo estas etiquetas separan texto para el lector; cualquier otra (strong, ins, una etiqueta propia…) va en línea.
-BLOQUE = {"address", "article", "aside", "base", "blockquote", "body", "br", "button", "caption", "col", "colgroup",
+# `<br>` no está: es un salto dentro del mismo bloque, y cómo se lee (dos líneas, un espacio o nada) depende de CSS
+# que aquí no se evalúa. El sitio no usa ninguno; una página que lo lleve no pasa (`saltos`).
+BLOQUE = {"address", "article", "aside", "base", "blockquote", "body", "button", "caption", "col", "colgroup",
           "dd", "details", "dialog", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1",
           "h2", "h3", "h4", "h5", "h6", "head", "header", "hgroup", "hr", "html", "iframe", "img", "input", "legend",
           "li", "link", "main", "menu", "meta", "nav", "noscript", "ol", "optgroup", "option", "p", "pre", "script",
@@ -26,7 +28,8 @@ ATRIBUTOS = {"content", "alt", "title", "aria-label", "placeholder", "value"}
 class Texto(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.lineas, self.actual, self.mudo, self.visibles, self.cabecera = [], [], 0, 0, 0
+        self.lineas, self.actual, self.mudo, self.visibles, self.cabecera = [], [], [], 0, 0
+        self.autocierre = self.saltos = False
 
     def corta(self):
         linea = " ".join("".join(self.actual).split())
@@ -39,19 +42,31 @@ class Texto(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag in BLOQUE:
             self.corta()
+        self.saltos |= tag == "br"
         if tag in SIN_TEXTO:
-            self.mudo += 1
+            self.mudo.append(tag)
         if tag == "head":
             self.cabecera += 1
         for nombre, valor in attrs:
             if nombre in ATRIBUTOS and valor and " ".join(valor.split()):
                 self.lineas.append(" ".join(valor.split()))
 
+    def handle_startendtag(self, tag, attrs):
+        # En HTML `<template/>`, `<script/>` y `<style/>` no se cierran solos y el navegador calla lo que sigue; dentro
+        # de un SVG sí se cierran, salvo en sus islas de HTML. No se interpreta: la página no pasa.
+        if tag in SIN_TEXTO:
+            self.autocierre = True
+            return
+        self.handle_starttag(tag, attrs)
+        self.handle_endtag(tag)
+
     def handle_endtag(self, tag):
+        self.saltos |= tag == "br"  # el navegador lee un `</br>` suelto como un salto
         if tag in BLOQUE:
             self.corta()
-        if tag in SIN_TEXTO and self.mudo:
-            self.mudo -= 1
+        # Solo su propia etiqueta cierra un bloque sin texto: `</style>` no cierra un `<template>`.
+        if self.mudo and tag == self.mudo[-1]:
+            self.mudo.pop()
         if tag == "head" and self.cabecera:
             self.cabecera -= 1
 
@@ -81,7 +96,7 @@ def main(rutas):
             print("--origenes no puede ser un fichero de entrada", file=sys.stderr)
             return 1
         origenes, rutas = open(rutas[1], "w", encoding="utf-8"), rutas[2:]
-    vacias = []
+    vacias, sin_cerrar, con_saltos = [], [], []
     for ruta in rutas:
         with open(ruta, encoding="utf-8") as f:
             pagina = lee(f.read())
@@ -95,12 +110,21 @@ def main(rutas):
         # Los metadatos de la cabecera no cuentan: tiene que haber texto en el cuerpo.
         if not pagina.visibles:
             vacias.append(ruta)
+        # Un `<template>`, `<script>` o `<style>` sin cerrar calla todo lo que le sigue: ese texto no se habría leído.
+        if pagina.mudo or pagina.autocierre:
+            sin_cerrar.append(ruta)
+        if pagina.saltos:
+            con_saltos.append(ruta)
     if origenes:
         origenes.close()
     for ruta in vacias:
         print(f"texto_html: {ruta} no tiene texto visible", file=sys.stderr)
-    # Sin páginas, o con una de la que no sale nada, el escáner no habría leído lo que se publica.
-    return 1 if vacias or not rutas else 0
+    for ruta in sin_cerrar:
+        print(f"texto_html: {ruta} deja sin cerrar, o abre con «/>», un bloque sin texto (template, script o style)", file=sys.stderr)
+    # Sin páginas, o con una de la que no sale todo, el escáner no habría leído lo que se publica.
+    for ruta in con_saltos:
+        print(f"texto_html: {ruta} lleva un <br>; su texto no se puede leer de una sola manera (usa bloques)", file=sys.stderr)
+    return 1 if vacias or sin_cerrar or con_saltos or not rutas else 0
 
 
 if __name__ == "__main__":

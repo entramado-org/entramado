@@ -60,6 +60,27 @@ class Lote(unittest.TestCase):
         self.assertEqual(self._main({"a.html": "<head><title>Portada</title></head><body></body>"}), 1)
         self.assertEqual(self._main({"a.html": "<head><title>Portada</title></head><body><p>Texto</p></body>"}), 0)
 
+    def test_un_bloque_sin_texto_que_no_se_cierra_falla(self):
+        self.assertEqual(self._main({"a.html": "<p>Texto</p><template><p>x</p></template><p>Más</p>"}), 0)
+        for etiqueta in ("template", "style"):
+            with self.subTest(etiqueta):
+                self.assertEqual(self._main({"a.html": f"<p>Texto</p><{etiqueta}><p>x</p><p>No leído</p>"}), 1)
+        # El cierre de otra etiqueta no cierra el bloque.
+        self.assertEqual(self._main({"a.html": "<p>Texto</p><template>No leído</style><p>Tampoco</p>"}), 1)
+        self.assertEqual(texto_html.texto("<p>Texto</p><template><template>a</template>b</template><p>Más</p>"), ["Texto", "Más"])
+        # Tampoco dentro de un SVG, donde depende de si está en una isla de HTML: no se interpreta.
+        self.assertEqual(self._main({"a.html": "<body><svg><foreignObject><template/><p>Texto</p></foreignObject></svg></body>"}), 1)
+        self.assertEqual(self._main({"a.html": '<body><script/>const s = "<template>";</script><p>Texto</p></body>'}), 1)
+        # Un salto de línea se lee de varias maneras según el CSS: la página no pasa, tampoco con un `</br>` suelto.
+        for salto in ("<br>", "<br/>", "</br>", "<br hidden>"):
+            with self.subTest(salto=salto):
+                self.assertEqual(self._main({"a.html": f"<body><p>Calle Olivo{salto}10</p></body>"}), 1)
+        # `/>` no cierra estos elementos: lo que sigue queda dentro y no se muestra.
+        for etiqueta in ("template", "script", "style"):
+            with self.subTest(autocierre=etiqueta):
+                self.assertEqual(self._main({"a.html": f"<body><{etiqueta}/><p>Texto</p></body>"}), 1)
+                self.assertEqual(self._main({"a.html": f"<body><p>Antes</p><{etiqueta}/><p>Texto</p></body>"}), 1)
+
     def _escanea(self, html: str) -> list[str]:
         import contextlib
         import io

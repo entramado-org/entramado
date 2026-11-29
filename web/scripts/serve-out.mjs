@@ -24,7 +24,7 @@ const TYPES = {
 const isFile = (f) => stat(f).then((s) => s.isFile(), () => false);
 
 // Orden: fichero exacto → «.html» → «/index.html». Antes que el directorio: Next deja a la vez
-// caso/x.html y un directorio caso/x/ con los segmentos RSC.
+// ruta.html y un directorio ruta/ con los segmentos RSC.
 async function resolve(pathname) {
   const rel = path.normalize(decodeURIComponent(pathname)).replace(/^(\.\.[/\\])+/, "");
   const base = path.join(OUT, rel);
