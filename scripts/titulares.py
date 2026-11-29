@@ -70,8 +70,8 @@ class _Page(html.parser.HTMLParser):
         if tag not in VOID and (tag == "template" or oculto):
             self._hidden.append(tag)
             return
-        if tag == "br" and self._open is not None:
-            self._buffer.append(" ")  # a line break inside a headline separates two words
+        if tag == "br" and self._open is not None and not oculto:
+            self._buffer.append(" ")  # a visible line break inside a headline separates two words
         if tag == "article":
             self._articles += 1
         if tag == "meta":

@@ -27,7 +27,7 @@ ATRIBUTOS = {"content", "alt", "title", "aria-label", "placeholder", "value"}
 class Texto(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.lineas, self.actual, self.mudo, self.visibles, self.cabecera = [], [], 0, 0, 0
+        self.lineas, self.actual, self.mudo, self.visibles, self.cabecera = [], [], [], 0, 0
 
     def corta(self):
         linea = " ".join("".join(self.actual).split())
@@ -43,7 +43,7 @@ class Texto(HTMLParser):
         if tag == "br" and not self.mudo:
             self.actual.append(" ")
         if tag in SIN_TEXTO:
-            self.mudo += 1
+            self.mudo.append(tag)
         if tag == "head":
             self.cabecera += 1
         for nombre, valor in attrs:
@@ -53,8 +53,9 @@ class Texto(HTMLParser):
     def handle_endtag(self, tag):
         if tag in BLOQUE:
             self.corta()
-        if tag in SIN_TEXTO and self.mudo:
-            self.mudo -= 1
+        # Solo su propia etiqueta cierra un bloque sin texto: `</style>` no cierra un `<template>`.
+        if self.mudo and tag == self.mudo[-1]:
+            self.mudo.pop()
         if tag == "head" and self.cabecera:
             self.cabecera -= 1
 

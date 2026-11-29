@@ -71,6 +71,9 @@ class Lote(unittest.TestCase):
         for etiqueta in ("template", "style"):
             with self.subTest(etiqueta):
                 self.assertEqual(self._main({"a.html": f"<p>Texto</p><{etiqueta}><p>x</p><p>No leído</p>"}), 1)
+        # El cierre de otra etiqueta no cierra el bloque.
+        self.assertEqual(self._main({"a.html": "<p>Texto</p><template>No leído</style><p>Tampoco</p>"}), 1)
+        self.assertEqual(texto_html.texto("<p>Texto</p><template><template>a</template>b</template><p>Más</p>"), ["Texto", "Más"])
 
     def _escanea(self, html: str) -> list[str]:
         import contextlib
