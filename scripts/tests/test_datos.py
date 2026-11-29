@@ -203,6 +203,11 @@ class Enlaces(unittest.TestCase):
                 page.feed(oculto + "<article><h1>Rectificado</h1></article>")
                 self.assertEqual(page.article_h1s or page.h1s, ["Rectificado"])
 
+    def test_un_salto_de_linea_dentro_del_titular_separa_dos_palabras(self):
+        page = _Page()
+        page.feed("<article><h1>Primera línea<br>segunda</h1></article>")
+        self.assertEqual(page.article_h1s, ["Primera línea segunda"])
+
     def test_una_region_oculta_con_cierres_opcionales_no_tapa_el_resto(self):
         for oculto in ("<ul hidden><li>a<li>b</ul>", '<div aria-hidden="true"><p>x<div>y</div></div>'):
             with self.subTest(oculto):

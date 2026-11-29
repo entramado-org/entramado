@@ -13,7 +13,8 @@ import sys
 from html.parser import HTMLParser
 
 # Solo estas etiquetas separan texto para el lector; cualquier otra (strong, ins, una etiqueta propia…) va en línea.
-BLOQUE = {"address", "article", "aside", "base", "blockquote", "body", "br", "button", "caption", "col", "colgroup",
+# `<br>` no está: es un salto dentro del mismo bloque y se lee como un espacio (`Calle Olivo<br>10` es un domicilio).
+BLOQUE = {"address", "article", "aside", "base", "blockquote", "body", "button", "caption", "col", "colgroup",
           "dd", "details", "dialog", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1",
           "h2", "h3", "h4", "h5", "h6", "head", "header", "hgroup", "hr", "html", "iframe", "img", "input", "legend",
           "li", "link", "main", "menu", "meta", "nav", "noscript", "ol", "optgroup", "option", "p", "pre", "script",
@@ -39,6 +40,8 @@ class Texto(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag in BLOQUE:
             self.corta()
+        if tag == "br" and not self.mudo:
+            self.actual.append(" ")
         if tag in SIN_TEXTO:
             self.mudo += 1
         if tag == "head":
@@ -81,7 +84,7 @@ def main(rutas):
             print("--origenes no puede ser un fichero de entrada", file=sys.stderr)
             return 1
         origenes, rutas = open(rutas[1], "w", encoding="utf-8"), rutas[2:]
-    vacias = []
+    vacias, sin_cerrar = [], []
     for ruta in rutas:
         with open(ruta, encoding="utf-8") as f:
             pagina = lee(f.read())
@@ -95,12 +98,17 @@ def main(rutas):
         # Los metadatos de la cabecera no cuentan: tiene que haber texto en el cuerpo.
         if not pagina.visibles:
             vacias.append(ruta)
+        # Un `<template>`, `<script>` o `<style>` sin cerrar calla todo lo que le sigue: ese texto no se habría leído.
+        if pagina.mudo:
+            sin_cerrar.append(ruta)
     if origenes:
         origenes.close()
     for ruta in vacias:
         print(f"texto_html: {ruta} no tiene texto visible", file=sys.stderr)
-    # Sin páginas, o con una de la que no sale nada, el escáner no habría leído lo que se publica.
-    return 1 if vacias or not rutas else 0
+    for ruta in sin_cerrar:
+        print(f"texto_html: {ruta} deja sin cerrar un bloque sin texto (template, script o style)", file=sys.stderr)
+    # Sin páginas, o con una de la que no sale todo, el escáner no habría leído lo que se publica.
+    return 1 if vacias or sin_cerrar or not rutas else 0
 
 
 if __name__ == "__main__":

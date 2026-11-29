@@ -33,6 +33,12 @@ class TextoVisible(unittest.TestCase):
         grupos = ["600", "111", "222"]
         self.assertEqual(texto_html.texto("<p>Llama al " + "<wbr>".join(grupos) + "</p>"), ["Llama al " + "".join(grupos)])
 
+    def test_un_salto_de_linea_no_parte_el_bloque(self):
+        html = "<p>Vive en la Calle Olivo<br>10</p><p>Otra frase</p>"
+        self.assertEqual(texto_html.texto(html), ["Vive en la Calle Olivo 10", "Otra frase"])
+        hits = scan.scan_text("p.txt", "\n".join(texto_html.texto(html)))
+        self.assertEqual([h.label for h in hits], ["domicilio"])
+
     def test_el_codigo_no_sale_y_los_atributos_visibles_si(self):
         html = '<head><meta name="description" content="Una descripción"><script>var a = "no";</script></head><img alt="Una imagen">'
         self.assertEqual(texto_html.texto(html), ["Una descripción", "Una imagen"])
@@ -59,6 +65,12 @@ class Lote(unittest.TestCase):
         self.assertEqual(self._main({"a.html": '<head><meta name="viewport" content="width=device-width"></head><body></body>'}), 1)
         self.assertEqual(self._main({"a.html": "<head><title>Portada</title></head><body></body>"}), 1)
         self.assertEqual(self._main({"a.html": "<head><title>Portada</title></head><body><p>Texto</p></body>"}), 0)
+
+    def test_un_bloque_sin_texto_que_no_se_cierra_falla(self):
+        self.assertEqual(self._main({"a.html": "<p>Texto</p><template><p>x</p></template><p>Más</p>"}), 0)
+        for etiqueta in ("template", "style"):
+            with self.subTest(etiqueta):
+                self.assertEqual(self._main({"a.html": f"<p>Texto</p><{etiqueta}><p>x</p><p>No leído</p>"}), 1)
 
     def _escanea(self, html: str) -> list[str]:
         import contextlib
