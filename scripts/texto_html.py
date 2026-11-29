@@ -9,12 +9,13 @@ regla se aplique al texto tal como se lee: las etiquetas en línea se unen sin s
     python3 scripts/texto_html.py web/out/index.html … > texto.txt
 """
 import os
-import re
 import sys
 from html.parser import HTMLParser
 
 # Solo estas etiquetas separan texto para el lector; cualquier otra (strong, ins, una etiqueta propia…) va en línea.
-# `<br>` no está: es un salto dentro del mismo bloque y se lee como un espacio (`Calle Olivo<br>10` es un domicilio).
+# `<br>` no está: es un salto dentro del mismo bloque. Si el navegador lo dibuja o no depende de CSS que aquí no se
+# evalúa, así que el bloque sale de todas las maneras en que puede leerse: cada línea por separado, unido con un
+# espacio (`Calle Olivo<br>10` es un domicilio) y unido sin nada. Sobra alguna lectura; no falta ninguna.
 BLOQUE = {"address", "article", "aside", "base", "blockquote", "body", "button", "caption", "col", "colgroup",
           "dd", "details", "dialog", "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1",
           "h2", "h3", "h4", "h5", "h6", "head", "header", "hgroup", "hr", "html", "iframe", "img", "input", "legend",
@@ -22,10 +23,6 @@ BLOQUE = {"address", "article", "aside", "base", "blockquote", "body", "button",
           "search", "section", "select", "style", "summary", "table", "tbody", "td", "template", "textarea", "tfoot",
           "th", "thead", "title", "tr", "ul"}
 SIN_TEXTO = {"script", "style", "template"}
-# La declaración de la propiedad `display`, no una subcadena (`--mobile-display:none` no oculta nada).
-SIN_MOSTRAR = re.compile(r"(?:^|;)\s*display\s*:\s*none", re.I)
-VACIAS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
-AJENAS = {"svg", "math"}  # dentro de ellas `/>` sí cierra un elemento
 ATRIBUTOS = {"content", "alt", "title", "aria-label", "placeholder", "value"}
 
 
@@ -33,28 +30,23 @@ class Texto(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.lineas, self.actual, self.mudo, self.visibles, self.cabecera = [], [], [], 0, 0
-        self.oculto, self.ajeno, self.autocierre = [], [], False
+        self.partes, self.autocierre = [], False
 
     def corta(self):
-        linea = " ".join("".join(self.actual).split())
-        if linea:
+        partes = [p for p in (" ".join("".join(t).split()) for t in self.partes + [self.actual]) if p]
+        lecturas = partes if len(partes) < 2 else partes + [" ".join(partes), "".join(partes)]
+        for linea in dict.fromkeys(lecturas):
             self.lineas.append(linea)
-            # El título y lo demás de la cabecera se escanean, pero no son texto del cuerpo de la página.
-            self.visibles += not self.cabecera
-        self.actual = []
+        # El título y lo demás de la cabecera se escanean, pero no son texto del cuerpo de la página.
+        self.visibles += bool(partes) and not self.cabecera
+        self.partes, self.actual = [], []
 
     def handle_starttag(self, tag, attrs):
         if tag in BLOQUE:
             self.corta()
-        # Un salto que el navegador no muestra (`hidden` o `display:none`, suyo o de un antecesor) no separa nada.
-        sin_mostrar = any(n == "hidden" or (n == "style" and SIN_MOSTRAR.search(v or "")) for n, v in attrs)
-        if tag == "br" and not self.mudo and not self.oculto and not sin_mostrar:
-            self.actual.append(" ")
-        # El texto de un elemento oculto sí se escanea; solo se lleva la cuenta para sus saltos.
-        if tag not in VACIAS and (sin_mostrar or (self.oculto and tag == self.oculto[0])):
-            self.oculto.append(tag)
-        if tag in AJENAS or (self.ajeno and tag == self.ajeno[0]):
-            self.ajeno.append(tag)
+        if tag == "br" and not self.mudo:
+            self.partes.append(self.actual)
+            self.actual = []
         if tag in SIN_TEXTO:
             self.mudo.append(tag)
         if tag == "head":
@@ -64,9 +56,9 @@ class Texto(HTMLParser):
                 self.lineas.append(" ".join(valor.split()))
 
     def handle_startendtag(self, tag, attrs):
-        # Fuera de SVG o MathML, `<template/>`, `<script/>` y `<style/>` no se cierran solos y el navegador calla
-        # lo que sigue. No se interpreta: la página no pasa.
-        if tag in SIN_TEXTO and not self.ajeno:
+        # En HTML `<template/>`, `<script/>` y `<style/>` no se cierran solos y el navegador calla lo que sigue; dentro
+        # de un SVG sí se cierran, salvo en sus islas de HTML. No se interpreta: la página no pasa.
+        if tag in SIN_TEXTO:
             self.autocierre = True
             return
         self.handle_starttag(tag, attrs)
@@ -78,10 +70,6 @@ class Texto(HTMLParser):
         # Solo su propia etiqueta cierra un bloque sin texto: `</style>` no cierra un `<template>`.
         if self.mudo and tag == self.mudo[-1]:
             self.mudo.pop()
-        if self.oculto and tag == self.oculto[0]:
-            self.oculto.pop()
-        if self.ajeno and tag == self.ajeno[0]:
-            self.ajeno.pop()
         if tag == "head" and self.cabecera:
             self.cabecera -= 1
 

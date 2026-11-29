@@ -33,20 +33,19 @@ class TextoVisible(unittest.TestCase):
         grupos = ["600", "111", "222"]
         self.assertEqual(texto_html.texto("<p>Llama al " + "<wbr>".join(grupos) + "</p>"), ["Llama al " + "".join(grupos)])
 
-    def test_un_salto_de_linea_no_parte_el_bloque(self):
+    def test_un_bloque_con_saltos_sale_en_todas_sus_lecturas(self):
         html = "<p>Vive en la Calle Olivo<br>10</p><p>Otra frase</p>"
-        self.assertEqual(texto_html.texto(html), ["Vive en la Calle Olivo 10", "Otra frase"])
-        hits = scan.scan_text("p.txt", "\n".join(texto_html.texto(html)))
-        self.assertEqual([h.label for h in hits], ["domicilio"])
+        self.assertEqual(texto_html.texto(html), ["Vive en la Calle Olivo", "10", "Vive en la Calle Olivo 10",
+                                                  "Vive en la Calle Olivo10", "Otra frase"])
+        self.assertIn("domicilio", self._etiquetas(html))
+        # El domicilio de la primera línea no se pierde porque la segunda lo haga parecer una fecha.
+        self.assertIn("domicilio", self._etiquetas("<p>Calle <b>Olivo</b> 10<br>de mayo a septiembre</p>"))
+        # Un salto que el navegador no dibuja: la lectura unida sin espacio también sale.
+        self.assertIn("PlazaNet 10", texto_html.texto("<p>Plaza<span hidden><br></span>Net 10</p>"))
+        self.assertEqual(texto_html.texto("<p>Una<br><br>Una</p>"), ["Una", "Una Una", "UnaUna"])
 
-    def test_un_salto_que_no_se_muestra_no_separa(self):
-        for salto in ("<br hidden>", '<br style="display: none">', '<br style="color:red; display:none">',
-                      "<span hidden><br></span>", '<span style="display:none"><b><br></b></span>'):
-            with self.subTest(salto):
-                self.assertEqual(texto_html.texto(f"<p>Plaza{salto}Net 10</p>"), ["PlazaNet 10"])
-        # Una propiedad cuyo nombre acaba en «display» no oculta el salto, y tras el oculto vuelve a contar.
-        self.assertEqual(texto_html.texto('<p>Calle Olivo<br style="--mobile-display:none">10</p>'), ["Calle Olivo 10"])
-        self.assertEqual(texto_html.texto("<p>a<span hidden><span>x</span></span>b<br>c</p>"), ["axb c"])
+    def _etiquetas(self, html: str) -> list[str]:
+        return [h.label for linea in texto_html.texto(html) for h in scan.scan_text("p.txt", linea)]
 
     def test_el_codigo_no_sale_y_los_atributos_visibles_si(self):
         html = '<head><meta name="description" content="Una descripción"><script>var a = "no";</script></head><img alt="Una imagen">'
@@ -83,9 +82,8 @@ class Lote(unittest.TestCase):
         # El cierre de otra etiqueta no cierra el bloque.
         self.assertEqual(self._main({"a.html": "<p>Texto</p><template>No leído</style><p>Tampoco</p>"}), 1)
         self.assertEqual(texto_html.texto("<p>Texto</p><template><template>a</template>b</template><p>Más</p>"), ["Texto", "Más"])
-        # Dentro de SVG `/>` sí cierra, y la página pasa con todo su texto.
-        self.assertEqual(texto_html.texto("<svg><style/></svg><p>Después</p>"), ["Después"])
-        self.assertEqual(self._main({"a.html": "<body><svg><g><style/></g></svg><p>Después</p></body>"}), 0)
+        # Tampoco dentro de un SVG, donde depende de si está en una isla de HTML: no se interpreta.
+        self.assertEqual(self._main({"a.html": "<body><svg><foreignObject><template/><p>Texto</p></foreignObject></svg></body>"}), 1)
         self.assertEqual(self._main({"a.html": '<body><script/>const s = "<template>";</script><p>Texto</p></body>'}), 1)
         # `/>` no cierra estos elementos: lo que sigue queda dentro y no se muestra.
         for etiqueta in ("template", "script", "style"):
