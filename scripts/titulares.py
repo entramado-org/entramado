@@ -26,6 +26,7 @@ UA_CURL = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 
 PUBLISHED = ("article:published_time", "og:article:published_time", "datePublished", "DC.date.issued", "publish-date", "date")
 ISO_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+SIN_MOSTRAR = re.compile(r"display\s*:\s*none", re.I)
 OCULTO = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden", re.I)
 ACTUALIZADA = re.compile(r"modif|updat|actualiz")
 JSON_LD_DATE = re.compile(r'"datePublished"\s*:\s*"(\d{4}-\d{2}-\d{2})')
@@ -70,8 +71,10 @@ class _Page(html.parser.HTMLParser):
         if tag not in VOID and (tag == "template" or oculto):
             self._hidden.append(tag)
             return
-        if tag == "br" and self._open is not None and not oculto:
-            self._buffer.append(" ")  # a visible line break inside a headline separates two words
+        # A line break inside a headline separates two words unless the browser does not render it
+        # (`aria-hidden` only hides it from the accessibility tree: the break is still drawn).
+        if tag == "br" and self._open is not None and "hidden" not in names and not SIN_MOSTRAR.search(fields.get("style", "")):
+            self._buffer.append(" ")
         if tag == "article":
             self._articles += 1
         if tag == "meta":

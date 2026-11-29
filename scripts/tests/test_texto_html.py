@@ -39,6 +39,11 @@ class TextoVisible(unittest.TestCase):
         hits = scan.scan_text("p.txt", "\n".join(texto_html.texto(html)))
         self.assertEqual([h.label for h in hits], ["domicilio"])
 
+    def test_un_salto_que_no_se_muestra_no_separa(self):
+        for salto in ("<br hidden>", '<br style="display: none">'):
+            with self.subTest(salto):
+                self.assertEqual(texto_html.texto(f"<p>Plaza{salto}Net 10</p>"), ["PlazaNet 10"])
+
     def test_el_codigo_no_sale_y_los_atributos_visibles_si(self):
         html = '<head><meta name="description" content="Una descripción"><script>var a = "no";</script></head><img alt="Una imagen">'
         self.assertEqual(texto_html.texto(html), ["Una descripción", "Una imagen"])
@@ -74,6 +79,11 @@ class Lote(unittest.TestCase):
         # El cierre de otra etiqueta no cierra el bloque.
         self.assertEqual(self._main({"a.html": "<p>Texto</p><template>No leído</style><p>Tampoco</p>"}), 1)
         self.assertEqual(texto_html.texto("<p>Texto</p><template><template>a</template>b</template><p>Más</p>"), ["Texto", "Más"])
+        # `/>` no cierra estos elementos: lo que sigue queda dentro y no se muestra.
+        for etiqueta in ("template", "script", "style"):
+            with self.subTest(autocierre=etiqueta):
+                self.assertEqual(self._main({"a.html": f"<body><{etiqueta}/><p>Texto</p></body>"}), 1)
+                self.assertEqual(self._main({"a.html": f"<body><p>Antes</p><{etiqueta}/><p>Texto</p></body>"}), 1)
 
     def _escanea(self, html: str) -> list[str]:
         import contextlib

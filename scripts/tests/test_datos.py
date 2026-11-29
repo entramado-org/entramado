@@ -207,7 +207,10 @@ class Enlaces(unittest.TestCase):
         page = _Page()
         page.feed("<article><h1>Primera línea<br>segunda</h1></article>")
         self.assertEqual(page.article_h1s, ["Primera línea segunda"])
-        for oculto in ("<br hidden>", '<br style="display:none">', '<br aria-hidden="true">'):
+        page = _Page()
+        page.feed('<article><h1>Primera<br aria-hidden="true">línea</h1></article>')
+        self.assertEqual(page.article_h1s, ["Primera línea"])
+        for oculto in ("<br hidden>", '<br style="display:none">'):
             with self.subTest(oculto):
                 page = _Page()
                 page.feed(f"<article><h1>Auto{oculto}pista</h1></article>")

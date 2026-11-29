@@ -9,6 +9,7 @@ regla se aplique al texto tal como se lee: las etiquetas en línea se unen sin s
     python3 scripts/texto_html.py web/out/index.html … > texto.txt
 """
 import os
+import re
 import sys
 from html.parser import HTMLParser
 
@@ -21,6 +22,7 @@ BLOQUE = {"address", "article", "aside", "base", "blockquote", "body", "button",
           "search", "section", "select", "style", "summary", "table", "tbody", "td", "template", "textarea", "tfoot",
           "th", "thead", "title", "tr", "ul"}
 SIN_TEXTO = {"script", "style", "template"}
+SIN_MOSTRAR = re.compile(r"display\s*:\s*none", re.I)
 ATRIBUTOS = {"content", "alt", "title", "aria-label", "placeholder", "value"}
 
 
@@ -40,7 +42,9 @@ class Texto(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag in BLOQUE:
             self.corta()
-        if tag == "br" and not self.mudo:
+        # Un salto que el navegador no muestra (`hidden`, `display:none`) no separa nada.
+        if tag == "br" and not self.mudo and not any(
+                n == "hidden" or (n == "style" and SIN_MOSTRAR.search(v or "")) for n, v in attrs):
             self.actual.append(" ")
         if tag in SIN_TEXTO:
             self.mudo.append(tag)
@@ -49,6 +53,12 @@ class Texto(HTMLParser):
         for nombre, valor in attrs:
             if nombre in ATRIBUTOS and valor and " ".join(valor.split()):
                 self.lineas.append(" ".join(valor.split()))
+
+    def handle_startendtag(self, tag, attrs):
+        # En HTML `<template/>`, `<script/>` y `<style/>` no se cierran solos: son una apertura.
+        self.handle_starttag(tag, attrs)
+        if tag not in SIN_TEXTO:
+            self.handle_endtag(tag)
 
     def handle_endtag(self, tag):
         if tag in BLOQUE:
