@@ -27,10 +27,6 @@ PUBLISHED = ("article:published_time", "og:article:published_time", "datePublish
 ISO_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 OCULTO = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden", re.I)
-# Not rendered at all (takes no space), as opposed to merely unseen: a <br> under `visibility:hidden` or
-# `aria-hidden` still breaks the line. The property itself, not `--mobile-display`.
-SIN_CAJA = re.compile(r"(?<![\w-])display\s*:\s*none", re.I)
-COMENTARIO_CSS = re.compile(r"/\*.*?\*/", re.S)
 ACTUALIZADA = re.compile(r"modif|updat|actualiz")
 JSON_LD_DATE = re.compile(r'"datePublished"\s*:\s*"(\d{4}-\d{2}-\d{2})')
 
@@ -58,35 +54,21 @@ class _Page(html.parser.HTMLParser):
         self.article_h1s: list[str] = []
         self._open: str | None = None
         self._buffer: list[str] = []
-        self._sin_caja = False  # the open hidden region is not rendered at all
-        self._interior: list[str] = []  # an unrendered element inside a region that is only unseen
         self._hidden: list[str] = []  # open elements the reader does not see (hidden, <template>)
         self._articles = 0
 
     def handle_starttag(self, tag, attrs):
         names = {name for name, _ in attrs}
-        fields = {name: value or "" for name, value in attrs}
-        estilo = COMENTARIO_CSS.sub("", fields.get("style", ""))
-        sin_caja = tag == "template" or "hidden" in names or bool(SIN_CAJA.search(estilo))
-        # A line break the browser draws inside a headline separates two words.
-        if tag == "br" and self._open is not None and not sin_caja and not (
-                self._hidden and (self._sin_caja or self._interior)):
-            self._buffer.append(" ")
         if self._hidden:
-            if self._interior:
-                if tag == self._interior[0]:
-                    self._interior.append(tag)
-            elif sin_caja and tag not in VOID:
-                self._interior = [tag]
             # Only the element that opened the hidden region closes it: optional end tags
             # (<li>, <p>…) inside it must not leave the region open for the rest of the page.
             if tag == self._hidden[0]:
                 self._hidden.append(tag)
             return
-        oculto = sin_caja or fields.get("aria-hidden") == "true" or OCULTO.search(estilo)
-        if tag not in VOID and oculto:
+        fields = {name: value or "" for name, value in attrs}
+        oculto = "hidden" in names or fields.get("aria-hidden") == "true" or OCULTO.search(fields.get("style", ""))
+        if tag not in VOID and (tag == "template" or oculto):
             self._hidden.append(tag)
-            self._sin_caja, self._interior = sin_caja, []
             return
         if tag == "article":
             self._articles += 1
@@ -105,8 +87,6 @@ class _Page(html.parser.HTMLParser):
 
     def handle_endtag(self, tag):
         if self._hidden:
-            if self._interior and tag == self._interior[0]:
-                self._interior.pop()
             if tag == self._hidden[0]:
                 self._hidden.pop()
             return
