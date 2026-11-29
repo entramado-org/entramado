@@ -208,7 +208,8 @@ class Enlaces(unittest.TestCase):
         page.feed("<article><h1>Primera línea<br>segunda</h1></article>")
         self.assertEqual(page.article_h1s, ["Primera línea segunda"])
         for salto in ('<br aria-hidden="true">', '<span aria-hidden="true"><br></span>', '<br style="--mobile-display:none">',
-                      '<span style="visibility:hidden"><b><br></b></span>'):
+                      '<span style="visibility:hidden"><b><br></b></span>', '<br style="/* display:none */">',
+                      '<span aria-hidden="true"><i hidden>x</i><br></span>'):
             with self.subTest(salto):
                 page = _Page()
                 page.feed(f"<article><h1>Primera{salto}línea</h1></article>")
@@ -216,7 +217,9 @@ class Enlaces(unittest.TestCase):
 
     def test_un_salto_que_no_se_dibuja_no_separa(self):
         for salto in ("<br hidden>", '<br style="/* móvil */ display:none">', "<template><br></template>",
-                      "<span hidden><b><br></b></span>", '<span style="display:none"><br></span>'):
+                      "<span hidden><b><br></b></span>", '<span style="display:none"><br></span>',
+                      '<br style="display: /* móvil */ none">', '<span aria-hidden="true"><i hidden><br></i></span>',
+                      '<span aria-hidden="true"><span hidden><span><br></span></span></span>'):
             with self.subTest(salto):
                 page = _Page()
                 page.feed(f"<article><h1>Auto{salto}pista</h1></article>")
