@@ -210,6 +210,9 @@ class Enlaces(unittest.TestCase):
         page = _Page()
         page.feed('<article><h1>Primera<br aria-hidden="true">línea</h1></article>')
         self.assertEqual(page.article_h1s, ["Primera línea"])
+        page = _Page()
+        page.feed('<article><h1>Primera<br style="--mobile-display:none">línea</h1></article>')
+        self.assertEqual(page.article_h1s, ["Primera línea"])
         for oculto in ("<br hidden>", '<br style="display:none">'):
             with self.subTest(oculto):
                 page = _Page()

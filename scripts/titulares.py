@@ -26,8 +26,9 @@ UA_CURL = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 
 PUBLISHED = ("article:published_time", "og:article:published_time", "datePublished", "DC.date.issued", "publish-date", "date")
 ISO_DATE = re.compile(r"(\d{4}-\d{2}-\d{2})")
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
-SIN_MOSTRAR = re.compile(r"display\s*:\s*none", re.I)
-OCULTO = re.compile(r"display\s*:\s*none|visibility\s*:\s*hidden", re.I)
+# The declaration of the property itself, not a substring (`--mobile-display:none` hides nothing).
+SIN_MOSTRAR = re.compile(r"(?:^|;)\s*display\s*:\s*none", re.I)
+OCULTO = re.compile(r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)", re.I)
 ACTUALIZADA = re.compile(r"modif|updat|actualiz")
 JSON_LD_DATE = re.compile(r'"datePublished"\s*:\s*"(\d{4}-\d{2}-\d{2})')
 

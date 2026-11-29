@@ -40,9 +40,13 @@ class TextoVisible(unittest.TestCase):
         self.assertEqual([h.label for h in hits], ["domicilio"])
 
     def test_un_salto_que_no_se_muestra_no_separa(self):
-        for salto in ("<br hidden>", '<br style="display: none">'):
+        for salto in ("<br hidden>", '<br style="display: none">', '<br style="color:red; display:none">',
+                      "<span hidden><br></span>", '<span style="display:none"><b><br></b></span>'):
             with self.subTest(salto):
                 self.assertEqual(texto_html.texto(f"<p>Plaza{salto}Net 10</p>"), ["PlazaNet 10"])
+        # Una propiedad cuyo nombre acaba en «display» no oculta el salto, y tras el oculto vuelve a contar.
+        self.assertEqual(texto_html.texto('<p>Calle Olivo<br style="--mobile-display:none">10</p>'), ["Calle Olivo 10"])
+        self.assertEqual(texto_html.texto("<p>a<span hidden><span>x</span></span>b<br>c</p>"), ["axb c"])
 
     def test_el_codigo_no_sale_y_los_atributos_visibles_si(self):
         html = '<head><meta name="description" content="Una descripción"><script>var a = "no";</script></head><img alt="Una imagen">'
@@ -79,6 +83,10 @@ class Lote(unittest.TestCase):
         # El cierre de otra etiqueta no cierra el bloque.
         self.assertEqual(self._main({"a.html": "<p>Texto</p><template>No leído</style><p>Tampoco</p>"}), 1)
         self.assertEqual(texto_html.texto("<p>Texto</p><template><template>a</template>b</template><p>Más</p>"), ["Texto", "Más"])
+        # Dentro de SVG `/>` sí cierra, y la página pasa con todo su texto.
+        self.assertEqual(texto_html.texto("<svg><style/></svg><p>Después</p>"), ["Después"])
+        self.assertEqual(self._main({"a.html": "<body><svg><g><style/></g></svg><p>Después</p></body>"}), 0)
+        self.assertEqual(self._main({"a.html": '<body><script/>const s = "<template>";</script><p>Texto</p></body>'}), 1)
         # `/>` no cierra estos elementos: lo que sigue queda dentro y no se muestra.
         for etiqueta in ("template", "script", "style"):
             with self.subTest(autocierre=etiqueta):
