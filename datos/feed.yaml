@@ -7,6 +7,10 @@
 # Entra un titular solo si las personas que nombra son parte del procedimiento o cargo
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
+- iso: '2026-11-30'
+  titulo: Las hijas de Zapatero defienden que Whathefav prestaba servicios reales y que cobraban "a precio de mercado"
+  medio: El Independiente
+  url: https://www.elindependiente.com/espana/2026/11/30/hijas-zapatero-declaran-juez-whathefav-tenia-actividad-real/
 - iso: '2026-11-29'
   titulo: El fiscal acaba con el intento de archivar la causa contra Koldo García, su ex mujer y su hermano
   medio: Moncloa.com
