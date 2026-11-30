@@ -7,6 +7,10 @@
 # Entra un titular solo si las personas que nombra son parte del procedimiento o cargo
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
+- iso: '2026-11-29'
+  titulo: El fiscal acaba con el intento de archivar la causa contra Koldo García, su ex mujer y su hermano
+  medio: Moncloa.com
+  url: https://www.moncloa.com/2026/11/29/koldo-garcia-mujer-hermano-3475784/
 - iso: '2026-11-26'
   titulo: El juez recuerda a Koldo García que sigue imputado por contratos que no juzgó el Supremo
   medio: EFE (vía Infobae)
