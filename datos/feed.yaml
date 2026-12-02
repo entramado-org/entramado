@@ -7,6 +7,14 @@
 # Entra un titular solo si las personas que nombra son parte del procedimiento o cargo
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
+- iso: '2026-12-02'
+  titulo: La UCO pide investigar la relación de Pedro Sánchez con la trama Leire Díez y le otorga un “papel relevante y de responsabilidad”
+  medio: elDiario.es
+  url: https://www.eldiario.es/politica/uco-pide-investigar-pedro-sanchez-supuesta-relacion-trama-leire-diez_1_13711256.html
+- iso: '2026-12-01'
+  titulo: Begoña Gómez critica el «sinsentido» de pedir quitarle el pasaporte por la dimisión de Sánchez
+  medio: The Objective
+  url: https://theobjective.com/espana/tribunales/2026-12-01/begona-gomez-critica-retirada-pasaporte/
 - iso: '2026-11-30'
   titulo: Las hijas de Zapatero defienden que Whathefav prestaba servicios reales y que cobraban "a precio de mercado"
   medio: El Independiente
