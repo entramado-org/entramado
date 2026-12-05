@@ -7,6 +7,14 @@
 # Entra un titular solo si las personas que nombra son parte del procedimiento o cargo
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
+- iso: '2026-12-05'
+  titulo: El letrado del Constitucional propone no admitir a trámite el recurso de amparo de Ábalos que pide anular su condena
+  medio: OKDIARIO
+  url: https://okdiario.com/espana/letrado-del-constitucional-propone-no-admitir-tramite-recurso-amparo-abalos-que-pide-anular-condena-21345555
+- iso: '2026-12-04'
+  titulo: Las acusaciones en el caso Begoña Gómez reclaman al juez un impulso para sentarla ya ante el tribunal del jurado
+  medio: El Correo Gallego
+  url: https://www.elcorreogallego.es/espana/2026/12/04/acusaciones-caso-begona-gomez-reclaman-impulso-procesal-juicio-jurado-137169101.html
 - iso: '2026-12-04'
   titulo: La Audiencia Nacional asume la querella de Vox contra Leire Díez y Juanma Serrano por contratos de Correos
   medio: Europa Press (vía Infobae)
