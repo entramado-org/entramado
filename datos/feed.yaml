@@ -7,10 +7,22 @@
 # Entra un titular solo si las personas que nombra son parte del procedimiento o cargo
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
+- iso: '2026-12-04'
+  titulo: La Audiencia Nacional asume la querella de Vox contra Leire Díez y Juanma Serrano por contratos de Correos
+  medio: Europa Press (vía Infobae)
+  url: https://www.infobae.com/espana/agencias/2026/12/04/la-audiencia-nacional-asume-la-querella-de-vox-contra-leire-diez-y-juanma-serrano-por-contratos-de-correos/
+- iso: '2026-12-03'
+  titulo: La Fiscalía rechaza por ahora imputar a Pedro Sánchez en el caso de Leire Díez en contra de lo que pide la UCO
+  medio: elDiario.es
+  url: https://www.eldiario.es/politica/fiscalia-rechaza-momento-imputacion-pedro-sanchez-caso-leire-diez-pedia-uco_1_13713748.html
 - iso: '2026-12-02'
   titulo: La UCO pide investigar la relación de Pedro Sánchez con la trama Leire Díez y le otorga un “papel relevante y de responsabilidad”
   medio: elDiario.es
   url: https://www.eldiario.es/politica/uco-pide-investigar-pedro-sanchez-supuesta-relacion-trama-leire-diez_1_13711256.html
+- iso: '2026-12-02'
+  titulo: El juez cita a declarar a Zapatero el 26 de febrero por las joyas y las comisiones de Bolivia
+  medio: Vozpópuli
+  url: https://www.vozpopuli.com/tribunales/el-juez-cita-a-declarar-a-zapatero-el-26-de-febrero-por-las-joyas-y-las-comisiones-de-bolivia.html
 - iso: '2026-12-01'
   titulo: Begoña Gómez critica el «sinsentido» de pedir quitarle el pasaporte por la dimisión de Sánchez
   medio: The Objective
