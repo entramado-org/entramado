@@ -7,6 +7,10 @@
 # Entra un titular solo si las personas que nombra son parte del procedimiento o cargo
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
+- iso: '2026-12-09'
+  titulo: Pedraz abre una nueva pieza separada para investigar a las 'cloacas' del PSOE
+  medio: The Objective
+  url: https://theobjective.com/espana/tribunales/2026-12-09/pedraz-nueva-pieza-cloacas-psoe/
 - iso: '2026-12-05'
   titulo: El letrado del Constitucional propone no admitir a trámite el recurso de amparo de Ábalos que pide anular su condena
   medio: OKDIARIO
