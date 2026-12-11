@@ -7,6 +7,10 @@
 # Entra un titular solo si las personas que nombra son parte del procedimiento o cargo
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
+- iso: '2026-12-10'
+  titulo: El juez advierte al PSOE de que comete un delito si sigue sin entregar documentación y cita a Leire, Dolset y Cerdán en enero
+  medio: El Español
+  url: https://www.elespanol.com/espana/tribunales/20261210/juez-advierte-psoe-comete-delito-sigue-sin-entregar-documentacion-cita-leire-dolset-cerdan-enero/1003744489433_0.html
 - iso: '2026-12-09'
   titulo: Pedraz abre una nueva pieza separada para investigar a las 'cloacas' del PSOE
   medio: The Objective
