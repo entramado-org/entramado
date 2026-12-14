@@ -7,6 +7,10 @@
 # Entra un titular solo si las personas que nombra son parte del procedimiento o cargo
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
+- iso: '2026-12-14'
+  titulo: Leire Díez recurre a la decisión del juez Pedraz de investigar los contratos de Correos
+  medio: EFE (vía The Objective)
+  url: https://theobjective.com/espana/tribunales/2026-12-14/leire-diez-decision-pedraz-investigar-correos/
 - iso: '2026-12-11'
   titulo: 'La Fiscalía se opone a retirar el pasaporte a Begoña Gómez: "La coyuntura política carece de entidad suficiente"'
   medio: El Independiente
