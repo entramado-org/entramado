@@ -7,6 +7,22 @@
 # Entra un titular solo si las personas que nombra son parte del procedimiento o cargo
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
+- iso: '2026-12-11'
+  titulo: 'La Fiscalía se opone a retirar el pasaporte a Begoña Gómez: "La coyuntura política carece de entidad suficiente"'
+  medio: El Independiente
+  url: https://www.elindependiente.com/espana/2026/12/11/la-fiscalia-se-opone-a-retirar-el-pasaporte-a-begona-gomez-la-coyuntura-politica-carece-de-entidad-suficiente/
+- iso: '2026-12-11'
+  titulo: 'Pedraz matiza el requerimiento al PSOE en el caso Leire: podrá negarse a entregar documentación incriminatoria'
+  medio: Moncloa.com
+  url: https://www.moncloa.com/2026/12/11/pedraz-psoe-caso-leire-documentacion-3485431/
+- iso: '2026-12-11'
+  titulo: El juez rechaza anular el registro de la Guardia Civil en la casa de Ábalos en Valencia como pedía el exministro
+  medio: Europa Press (vía Infobae)
+  url: https://www.infobae.com/espana/agencias/2026/12/11/el-juez-rechaza-anular-el-registro-de-la-guardia-civil-en-la-casa-de-abalos-en-valencia-como-pedia-el-exministro/
+- iso: '2026-12-11'
+  titulo: El juez prorroga hasta junio de 2027 las pesquisas sobre presuntos amaños de obra pública
+  medio: EFE (vía Infobae)
+  url: https://www.infobae.com/espana/agencias/2026/12/11/el-juez-prorroga-hasta-junio-de-2027-las-pesquisas-sobre-presuntos-amanos-de-obra-publica/
 - iso: '2026-12-10'
   titulo: El juez advierte al PSOE de que comete un delito si sigue sin entregar documentación y cita a Leire, Dolset y Cerdán en enero
   medio: El Español
