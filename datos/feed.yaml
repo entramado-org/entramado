@@ -8,6 +8,10 @@
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
 - iso: '2026-12-14'
+  titulo: Defensas del caso Leire Díez recurren para intentar apartar al juez Pedraz de la causa
+  medio: elDiario.es
+  url: https://www.eldiario.es/politica/defensas-caso-leire-diez-inician-ofensiva-juez-pedraz-apartarle-causa_1_13735541.html
+- iso: '2026-12-14'
   titulo: Leire Díez recurre a la decisión del juez Pedraz de investigar los contratos de Correos
   medio: EFE (vía The Objective)
   url: https://theobjective.com/espana/tribunales/2026-12-14/leire-diez-decision-pedraz-investigar-correos/
