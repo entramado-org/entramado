@@ -7,6 +7,10 @@
 # Entra un titular solo si las personas que nombra son parte del procedimiento o cargo
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
+- iso: '2026-12-15'
+  titulo: El exjefe de gabinete de Sánchez en el PSOE recurre la división en dos del caso Leire
+  medio: EFE (vía Infobae)
+  url: https://www.infobae.com/espana/agencias/2026/12/15/el-exjefe-de-gabinete-de-sanchez-en-el-psoe-recurre-la-division-en-dos-del-caso-leire/
 - iso: '2026-12-14'
   titulo: Defensas del caso Leire Díez recurren para intentar apartar al juez Pedraz de la causa
   medio: elDiario.es
