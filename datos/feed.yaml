@@ -8,6 +8,14 @@
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
 - iso: '2026-12-15'
+  titulo: Fiscalía pide investigar el patrimonio de Ábalos, que ofrece su pensión para pagar multas
+  medio: EFE (vía Infobae)
+  url: https://www.infobae.com/espana/agencias/2026/12/15/fiscalia-pide-investigar-el-patrimonio-de-abalos-que-ofrece-su-pension-para-pagar-multas/
+- iso: '2026-12-15'
+  titulo: Ábalos pide al juez supervisar las garantías del clonado de material del caso Koldo
+  medio: EFE (vía The Objective)
+  url: https://theobjective.com/espana/tribunales/2026-12-15/abalos-supervisar-clonado-material-koldo/
+- iso: '2026-12-15'
   titulo: El exjefe de gabinete de Sánchez en el PSOE recurre la división en dos del caso Leire
   medio: EFE (vía Infobae)
   url: https://www.infobae.com/espana/agencias/2026/12/15/el-exjefe-de-gabinete-de-sanchez-en-el-psoe-recurre-la-division-en-dos-del-caso-leire/
