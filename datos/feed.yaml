@@ -7,6 +7,14 @@
 # Entra un titular solo si las personas que nombra son parte del procedimiento o cargo
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
+- iso: '2026-12-16'
+  titulo: 'Vía libre al juicio con jurado contra Begoña Gómez: la Audiencia de Madrid rechaza el último recurso'
+  medio: Qué!
+  url: https://www.que.es/2026/12/16/juicio-begona-gomez-audiencia-madrid/
+- iso: '2026-12-15'
+  titulo: Zapatero gana el pulso al juez Calama y consigue autorización para que sus propios peritos examinen las joyas intervenidas en su despacho
+  medio: Infobae
+  url: https://www.infobae.com/espana/2026/12/15/zapatero-gana-el-pulso-al-juez-calama-y-consigue-autorizacion-para-que-sus-propios-peritos-examinen-las-joyas-intervenidas-en-su-despacho/
 - iso: '2026-12-15'
   titulo: Fiscalía pide investigar el patrimonio de Ábalos, que ofrece su pensión para pagar multas
   medio: EFE (vía Infobae)
@@ -19,6 +27,10 @@ items:
   titulo: El exjefe de gabinete de Sánchez en el PSOE recurre la división en dos del caso Leire
   medio: EFE (vía Infobae)
   url: https://www.infobae.com/espana/agencias/2026/12/15/el-exjefe-de-gabinete-de-sanchez-en-el-psoe-recurre-la-division-en-dos-del-caso-leire/
+- iso: '2026-12-14'
+  titulo: Begoña Gómez acusa al sustituto de Peinado de vulnerar sus derechos y pide cribar la causa para no condicionar al jurado
+  medio: Libertad Digital
+  url: https://www.libertaddigital.com/espana/2026-12-14/begona-gomez-acusa-al-sustituto-de-peinado-de-vulnerar-sus-derechos-y-pide-cribar-la-causa-para-no-condicionar-al-jurado-7505337/
 - iso: '2026-12-14'
   titulo: Defensas del caso Leire Díez recurren para intentar apartar al juez Pedraz de la causa
   medio: elDiario.es
