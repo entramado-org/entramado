@@ -7,6 +7,10 @@
 # Entra un titular solo si las personas que nombra son parte del procedimiento o cargo
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
+- iso: '2026-12-17'
+  titulo: Ábalos intenta tumbar el registro de su casa y Anticorrupción responde con contundencia
+  medio: Moncloa.com
+  url: https://www.moncloa.com/2026/12/17/abalos-casa-anticorrupcion-3488140/
 - iso: '2026-12-16'
   titulo: 'Vía libre al juicio con jurado contra Begoña Gómez: la Audiencia de Madrid rechaza el último recurso'
   medio: Qué!
@@ -27,6 +31,10 @@ items:
   titulo: El exjefe de gabinete de Sánchez en el PSOE recurre la división en dos del caso Leire
   medio: EFE (vía Infobae)
   url: https://www.infobae.com/espana/agencias/2026/12/15/el-exjefe-de-gabinete-de-sanchez-en-el-psoe-recurre-la-division-en-dos-del-caso-leire/
+- iso: '2026-12-14'
+  titulo: La Fiscalía Anticorrupción insiste en que se impute malversación a Zapatero por las joyas
+  medio: EFE (vía Infobae)
+  url: https://www.infobae.com/espana/agencias/2026/12/14/la-fiscalia-anticorrupcion-insiste-en-que-se-impute-malversacion-a-zapatero-por-las-joyas/
 - iso: '2026-12-14'
   titulo: Begoña Gómez acusa al sustituto de Peinado de vulnerar sus derechos y pide cribar la causa para no condicionar al jurado
   medio: Libertad Digital
