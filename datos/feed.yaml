@@ -7,6 +7,10 @@
 # Entra un titular solo si las personas que nombra son parte del procedimiento o cargo
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
+- iso: '2026-12-18'
+  titulo: Las hijas de Zapatero entregan al juez Calama 127 facturas y tres contratos para justificar más de un millón de euros en el caso Plus Ultra
+  medio: Infobae
+  url: https://www.infobae.com/espana/2026/12/18/las-hijas-de-zapatero-entregan-al-juez-calama-127-facturas-y-tres-contratos-para-justificar-mas-de-un-millon-de-euros-en-el-caso-plus-ultra/
 - iso: '2026-12-17'
   titulo: Ábalos intenta tumbar el registro de su casa y Anticorrupción responde con contundencia
   medio: Moncloa.com
