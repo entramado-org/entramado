@@ -7,6 +7,14 @@
 # Entra un titular solo si las personas que nombra son parte del procedimiento o cargo
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
+- iso: '2026-12-23'
+  titulo: La Audiencia confirma que el caso Montoro se queda en Tarragona
+  medio: elDiario.es
+  url: https://www.eldiario.es/catalunya/audiencia-confirma-caso-montoro-queda-tarragona-rechaza-investigue-madrid_1_13735473.html
+- iso: '2026-12-21'
+  titulo: La Audiencia de Madrid ordena subsanar deficiencias en la causa de Begoña Gomez
+  medio: EFE (vía Infobae)
+  url: https://www.infobae.com/espana/agencias/2026/12/21/la-audiencia-de-madrid-ordena-subsanar-deficiencias-en-la-causa-de-begona-gomez/
 - iso: '2026-12-18'
   titulo: Las hijas de Zapatero entregan al juez Calama 127 facturas y tres contratos para justificar más de un millón de euros en el caso Plus Ultra
   medio: Infobae
