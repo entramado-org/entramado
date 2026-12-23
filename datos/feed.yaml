@@ -8,6 +8,10 @@
 # público, y si ni el titular ni la url aplican un mote a una persona. Del más reciente al más antiguo.
 items:
 - iso: '2026-12-23'
+  titulo: La Fiscalía pide que el 'caso Zapatero' cambie de juez y que Calama lo retorne a Moreno, instructor del 'caso Koldo'
+  medio: El Español
+  url: https://www.elespanol.com/espana/tribunales/20261223/fiscalia-pide-causa-zapatero-caso-plus-ultra-audiencia-cambie-juez-recaiga-ismael-moreno/1003744505557_0.html
+- iso: '2026-12-23'
   titulo: La Audiencia confirma que el caso Montoro se queda en Tarragona
   medio: elDiario.es
   url: https://www.eldiario.es/catalunya/audiencia-confirma-caso-montoro-queda-tarragona-rechaza-investigue-madrid_1_13735473.html
